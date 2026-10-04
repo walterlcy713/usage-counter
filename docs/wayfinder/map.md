@@ -24,8 +24,11 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
 - [Does the Desktop Code tab run the user's statusLine?](tickets/002-desktop-statusline.md): No. Only the terminal CLI runs it, and `rate_limits` arrives after the first response. Desktop-only Claude use is invisible to the hook.
 - [Can QuotaBot read Claude Usage from the CLI's /usage output?](tickets/014-usage-command-source.md): Yes. `claude -p "/usage"` takes about 3 s and costs $0, but it is backed by the OAuth usage endpoint through Claude Code's own login, and it can serve a silently cached result. There is also a logout race risk. CodexBar uses the same fallbacks.
-- [How does a Desktop-only Claude user get Usage?](tickets/007-desktop-only-claude.md): Opt-in Claude usage polling. It reads Claude Code's `cachedUsageUtilization` first and spawns `claude -p "/usage"` only when the cache is more than 15 minutes old. statusLine wins when fresher.
+- [How does a Desktop-only Claude user get Usage?](tickets/007-desktop-only-claude.md): Claude usage polling (opt-in at the time; made the default by "Does v1 need the statusLine hook at all?"). It reads Claude Code's `cachedUsageUtilization` first and spawns `claude -p "/usage"` only when the cache is more than 15 minutes old. statusLine wins when fresher.
 - [Does /usage polling log the user out?](tickets/015-polling-logout-soak.md): No logouts across 13 spawns in 2.5 h. The cache is the real data path and the `/usage` text is unreliable. Desktop-only use means one spawn every 15 minutes.
+- [What drives Strip and Mood when a Provider has no 5-hour Window?](tickets/008-no-five-hour-window.md): Strip falls back to the shortest Window; Mood counts only real 5-hour Windows, else chill. Card labels come from length (`5h`, `Week`, `3d`, `Week · Sonnet`).
+- [Should old Snapshots be marked Stale after all?](tickets/011-stale-revisited.md): No greying. Card shows Snapshot age, and Codex rows older than 60 minutes get a ⏳ marker for unseen use on other devices.
+- [Does v1 need the statusLine hook at all?](tickets/016-hook-in-v1.md): No. Claude usage polling is the primary Claude source, on by default. The hook moves to v2.
 
 ## Not yet specified
 
@@ -40,5 +43,6 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - Multiple accounts per Provider.
 - Mac/Linux UI. The data layer stays portable, but no UI is built for those platforms.
 - Token counts and cost display.
-- Network refresh or unofficial usage APIs.
+- QuotaBot calling usage APIs itself: OAuth endpoints, claude.ai, `wham/usage`, browser cookies. The only exception is indirect use through Claude Code's `/usage`; see "Does v1 need the statusLine hook at all?".
 - Code signing in v1.
+- [Where does the Claude hook live, and how do Connect and Disconnect handle drift?](tickets/013-hook-lifecycle.md): the statusLine hook was removed from v1 by "Does v1 need the statusLine hook at all?". It is a v2 candidate.

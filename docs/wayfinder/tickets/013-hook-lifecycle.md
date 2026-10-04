@@ -3,8 +3,8 @@ id: 013
 title: Where does the Claude hook live, and how do Connect and Disconnect handle drift?
 labels: [wayfinder:grilling]
 parent: map
-status: open
-assignee:
+status: closed
+assignee: Walter
 blocked_by: [002]
 ---
 
@@ -18,3 +18,7 @@ blocked_by: [002]
 - Whether project or local `statusLine` overrides that suppress Usage should be surfaced to the user.
 
 Blocked on the Desktop finding, because if Desktop runs statusLine too, the same hook covers it.
+
+## Out of scope
+
+Closed unresolved: "Does v1 need the statusLine hook at all?" removed the hook from v1. Reopen as part of a v2 effort if the hook returns.

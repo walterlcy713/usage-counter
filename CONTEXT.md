@@ -9,12 +9,12 @@ An AI coding tool whose plan quota the widget tracks — currently Claude Code a
 _Avoid_: Service, tool, app, backend
 
 **Connected**:
-A Provider the widget can observe Usage for. Codex is Connected whenever its data folder exists; Claude Code becomes Connected only after the user Connects it.
+A Provider the widget can observe Usage for. Codex is Connected when its data folder exists. Claude Code is Connected when its CLI is installed and logged in and Claude usage polling is on.
 _Avoid_: Linked, enabled, installed
 
-**Connect**:
-The user-approved act of hooking the widget into a Provider so it can observe Usage, reversible by Disconnect.
-_Avoid_: Install, integrate, pair
+**Claude usage polling**:
+The widget periodically asking Claude Code for its account-level Usage — reading Claude Code's own cache, or running its `/usage` command when the cache is stale.
+_Avoid_: Scraping, sync, refresh
 
 **Usage**:
 The percentage of a Provider's plan quota consumed within one Window. Not token counts, not cost.
