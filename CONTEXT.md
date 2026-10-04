@@ -21,7 +21,7 @@ The percentage of a Provider's plan quota consumed within one Window. Not token 
 _Avoid_: Tokens, spend, consumption
 
 **Window**:
-A rolling quota period with its own Usage and reset time, identified by its length (e.g. 5-hour, 7-day). Quotas are per account, so one Window covers every surface that signs into that account.
+A quota period with its own Usage and reset time, identified by its length (e.g. 5-hour, 7-day). Quotas are per account, so one Window covers every surface that signs into that account.
 _Avoid_: Period, bucket, limit
 
 **Reset**:

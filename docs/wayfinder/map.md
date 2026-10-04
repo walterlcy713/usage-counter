@@ -17,6 +17,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 ## Decisions so far
 
 - [What is QuotaBot's product shape?](tickets/001-product-shape.md): Distributable Windows WPF widget. Shows local, official-source Usage % in three Views (Strip / Card / Robot), with Velopack updates, an EN/繁中 UI and no telemetry.
+- [What are the semantics of Claude Code's statusLine rate_limits?](tickets/005-claude-rate-limits.md): Pro/Max only, after the first response. Account-wide Usage, Windows may be omitted, use `resets_at`. The hook stamps `observed_at` on new responses and QuotaBot merges per-session files.
 
 ## Not yet specified
 
