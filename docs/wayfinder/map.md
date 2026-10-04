@@ -19,13 +19,13 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What is QuotaBot's product shape?](tickets/001-product-shape.md): Distributable Windows WPF widget. Shows local, official-source Usage % in three Views (Strip / Card / Robot), with Velopack updates, an EN/繁中 UI and no telemetry.
 - [What are the semantics of Claude Code's statusLine rate_limits?](tickets/005-claude-rate-limits.md): Pro/Max only, after the first response. Account-wide Usage, Windows may be omitted, use `resets_at`. The hook stamps `observed_at` on new responses and QuotaBot merges per-session files.
 - [Can a Velopack-installed WPF app do toasts, start-with-Windows and auto-update?](tickets/006-velopack-wpf-platform.md): Yes. The in-place install path is stable; toasts use the Velopack AUMID; Startup uses a shortcut via `--shortcuts`. Disconnect runs in the uninstall hook, the tray uses H.NotifyIcon.Wpf, and Ctrl is detected by polling.
+- [How does Claude Code on Windows run statusLine, and can a hook chain an existing one?](tickets/003-windows-statusline-chaining.md): Yes. A NativeAOT hook runs the original through bash or PowerShell with byte-exact pass-through and a Job Object. Connect edits only `command`, atomically; Disconnect restores only if the command is unchanged.
 - [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
 
 ## Not yet specified
 
 - **Bubble copy**: idle chatter and event lines, in English and Traditional Chinese, and the Robot's voice.
 - **Settings file**: schema, location, migration across updates, and what is settable only in the file versus in the tray.
-- **Uninstall / Disconnect edge cases**: a user edits `settings.json` after Connect, or the Claude config dir moves. Depends on "How does Claude Code on Windows run statusLine, and can a hook chain an existing one?".
 - **Toast / transparency spike**: confirm plain WinRT toasts and the transparent-window render cost on real hardware before the build commits. Possibly a task ticket once the Strip/Card and Robot prototypes exist.
 - **Spec assembly**: the final step that rolls every resolved ticket into the hand-off spec document.
 
