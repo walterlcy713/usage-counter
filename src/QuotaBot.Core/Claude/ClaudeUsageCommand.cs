@@ -1,0 +1,120 @@
+using System.Diagnostics;
+using System.Text.Json;
+using QuotaBot.Core.Usage;
+
+namespace QuotaBot.Core.Claude;
+
+public enum UsageCommandOutcome
+{
+    Ok,
+    /// <summary>The CLI is logged in without a subscription, so it printed a cost block instead.</summary>
+    NoSubscription,
+    /// <summary>Header only, no rows — typically the usage endpoint is rate limited and nothing is cached.</summary>
+    Unavailable,
+    LoggedOut,
+    /// <summary>The CLI treated <c>/usage</c> as a prompt and called the model — must never happen silently.</summary>
+    SentToModel,
+    CliNotFound,
+    Timeout,
+    Failed,
+}
+
+public sealed record UsageCommandResult(
+    UsageCommandOutcome Outcome,
+    int? ExitCode,
+    TimeSpan Duration,
+    IReadOnlyList<Window> Windows,
+    string? Detail);
+
+/// <summary>
+/// Runs <c>claude -p "/usage"</c> — a local command that prints account-level Usage without a
+/// model request. Claude Code fetches the numbers with its own login; QuotaBot never sees a token.
+/// </summary>
+public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout)
+{
+    private static readonly string[] LoggedOutMarkers =
+        ["Not logged in", "Please run /login", "Invalid API key", "OAuth token has expired", "authentication_error"];
+
+    public async Task<UsageCommandResult> RunAsync(CancellationToken cancellationToken)
+    {
+        var cli = ClaudePaths.FindCli();
+        if (cli is null)
+            return new UsageCommandResult(UsageCommandOutcome.CliNotFound, null, TimeSpan.Zero, [], null);
+
+        Directory.CreateDirectory(workingDirectory);
+        var startInfo = new ProcessStartInfo(cli)
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in (string[])["-p", "/usage", "--output-format", "json", "--no-session-persistence"])
+            startInfo.ArgumentList.Add(arg);
+        ClaudeChildEnvironment.Sanitize(startInfo.Environment);
+
+        var stopwatch = Stopwatch.StartNew();
+        using var process = Process.Start(startInfo)!;
+        process.StandardInput.Close();
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        try
+        {
+            await process.WaitForExitAsync(timeoutSource.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            return new UsageCommandResult(UsageCommandOutcome.Timeout, null, stopwatch.Elapsed, [], null);
+        }
+
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
+        return Classify(process.ExitCode, stopwatch.Elapsed, stdout, stderr);
+    }
+
+    private static UsageCommandResult Classify(int exitCode, TimeSpan duration, string stdout, string stderr)
+    {
+        string? text = null;
+        var turns = 0;
+        try
+        {
+            using var envelope = JsonDocument.Parse(stdout);
+            var root = envelope.RootElement;
+            text = root.TryGetProperty("result", out var result) ? result.GetString() : null;
+            turns = root.TryGetProperty("num_turns", out var n) && n.TryGetInt32(out var t) ? t : 0;
+        }
+        catch (JsonException)
+        {
+            text = stdout;
+        }
+
+        var combined = $"{text}\n{stderr}";
+        var detail = FirstLine(text) ?? FirstLine(stderr);
+
+        if (turns > 0)
+            return new UsageCommandResult(UsageCommandOutcome.SentToModel, exitCode, duration, [], detail);
+        if (LoggedOutMarkers.Any(marker => combined.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            return new UsageCommandResult(UsageCommandOutcome.LoggedOut, exitCode, duration, [], detail);
+        if (exitCode != 0 || text is null)
+            return new UsageCommandResult(UsageCommandOutcome.Failed, exitCode, duration, [], detail);
+
+        var windows = UsageTextParser.Parse(text, DateTimeOffset.Now);
+        if (windows.Count > 0)
+            return new UsageCommandResult(UsageCommandOutcome.Ok, exitCode, duration, windows, detail);
+
+        var outcome = text.Contains("subscription", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("overages", StringComparison.OrdinalIgnoreCase)
+            ? UsageCommandOutcome.Unavailable
+            : UsageCommandOutcome.NoSubscription;
+        return new UsageCommandResult(outcome, exitCode, duration, [], detail);
+    }
+
+    private static string? FirstLine(string? text) =>
+        text?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+}
