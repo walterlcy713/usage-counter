@@ -21,6 +21,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [Can a Velopack-installed WPF app do toasts, start-with-Windows and auto-update?](tickets/006-velopack-wpf-platform.md): Yes. The in-place install path is stable; toasts use the Velopack AUMID; Startup uses a shortcut via `--shortcuts`. Disconnect runs in the uninstall hook, the tray uses H.NotifyIcon.Wpf, and Ctrl is detected by polling.
 - [How does Claude Code on Windows run statusLine, and can a hook chain an existing one?](tickets/003-windows-statusline-chaining.md): Yes. A NativeAOT hook runs the original through bash or PowerShell with byte-exact pass-through and a Job Object. Connect edits only `command`, atomically; Disconnect restores only if the command is unchanged.
 - [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
+- [Does the Desktop Code tab run the user's statusLine?](tickets/002-desktop-statusline.md): No. Only the terminal CLI runs it, and `rate_limits` arrives after the first response. Desktop-only Claude use is invisible to the hook.
 
 ## Not yet specified
 
