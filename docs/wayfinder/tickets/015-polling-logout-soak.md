@@ -3,7 +3,7 @@ id: 015
 title: Does /usage polling log the user out?
 labels: [wayfinder:task]
 parent: map
-status: open
+status: closed
 assignee: Claude
 blocked_by: [007]
 ---
@@ -36,3 +36,20 @@ Also record whether the CLI reaches Anthropic without an inherited `HTTPS_PROXY`
 - **Desktop use never refreshed the cache.** Cache age was always exactly the poll interval, so cache-first saves spawns only when the interactive CLI is also in use.
 - **Spawn time**: 2.8–3.7 s.
 - **Usage tracked Desktop activity**: five_hour rose from 21% to 38% over the run. This confirms the source is account-level.
+
+## Resolution
+
+**No logouts observed.** Walter stopped the soak early, at 04:16, after about 2.5 h. That is enough for this pass.
+
+- 13 spawns in total: 11 at 15-minute intervals plus 2 manual.
+- 0 `LoggedOut` results. The account was unchanged and every scheduled spawn refreshed the cache. Claude Code Desktop and CLI stayed usable throughout.
+
+**What this changes in the design**
+- The cache (`cachedUsageUtilization`) is the real data path. A spawn only refreshes it.
+- The `/usage` text was header-only on every run, so text parsing remains a fallback and must never be relied on.
+- When the user works only in Desktop, every poll spawns, because Desktop never refreshes the cache.
+- QuotaBot needs no proxy handling for this source.
+
+**Residual risk**
+- #95822 stays open upstream, and 2.5 h is a short sample.
+- The polling log keeps recording `loggedIn` so a later logout would be visible. Review it after the first real week of use.

@@ -25,6 +25,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [Does the Desktop Code tab run the user's statusLine?](tickets/002-desktop-statusline.md): No. Only the terminal CLI runs it, and `rate_limits` arrives after the first response. Desktop-only Claude use is invisible to the hook.
 - [Can QuotaBot read Claude Usage from the CLI's /usage output?](tickets/014-usage-command-source.md): Yes. `claude -p "/usage"` takes about 3 s and costs $0, but it is backed by the OAuth usage endpoint through Claude Code's own login, and it can serve a silently cached result. There is also a logout race risk. CodexBar uses the same fallbacks.
 - [How does a Desktop-only Claude user get Usage?](tickets/007-desktop-only-claude.md): Opt-in Claude usage polling. It reads Claude Code's `cachedUsageUtilization` first and spawns `claude -p "/usage"` only when the cache is more than 15 minutes old. statusLine wins when fresher.
+- [Does /usage polling log the user out?](tickets/015-polling-logout-soak.md): No logouts across 13 spawns in 2.5 h. The cache is the real data path and the `/usage` text is unreliable. Desktop-only use means one spawn every 15 minutes.
 
 ## Not yet specified
 
