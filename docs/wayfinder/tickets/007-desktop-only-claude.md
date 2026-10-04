@@ -5,7 +5,7 @@ labels: [wayfinder:grilling]
 parent: map
 status: open
 assignee:
-blocked_by: [002]
+blocked_by: [002, 014]
 ---
 
 ## Question
