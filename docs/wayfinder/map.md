@@ -19,6 +19,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What is QuotaBot's product shape?](tickets/001-product-shape.md): Distributable Windows WPF widget. Shows local, official-source Usage % in three Views (Strip / Card / Robot), with Velopack updates, an EN/繁中 UI and no telemetry.
 - [What are the semantics of Claude Code's statusLine rate_limits?](tickets/005-claude-rate-limits.md): Pro/Max only, after the first response. Account-wide Usage, Windows may be omitted, use `resets_at`. The hook stamps `observed_at` on new responses and QuotaBot merges per-session files.
 - [Can a Velopack-installed WPF app do toasts, start-with-Windows and auto-update?](tickets/006-velopack-wpf-platform.md): Yes. The in-place install path is stable; toasts use the Velopack AUMID; Startup uses a shortcut via `--shortcuts`. Disconnect runs in the uninstall hook, the tray uses H.NotifyIcon.Wpf, and Ctrl is detected by polling.
+- [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
 
 ## Not yet specified
 
