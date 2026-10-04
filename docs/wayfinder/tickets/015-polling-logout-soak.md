@@ -23,3 +23,16 @@ Record:
 - spawn duration.
 
 Also record whether the CLI reaches Anthropic without an inherited `HTTPS_PROXY`.
+
+## Progress
+
+**Interim, 2026-10-05 04:15.** The soak started at 01:40 with an 8 h run and is still running.
+
+- 11 scheduled polls, all at 15 min intervals and all spawned, plus 3 manual runs at start-up.
+- **0 logouts.** The account was unchanged throughout.
+- **Every scheduled spawn refreshed the cache.** `fetchedAtMs` landed about 2 s after each spawn, so the authenticated fetch succeeded each time.
+- **Without an inherited proxy**, the CLI still reaches Anthropic, through the `env` block in Claude Code's own `settings.json`.
+- **The `/usage` text was header-only on every run** (outcome `Unavailable`), yet the cache still refreshed. The research run at 00:50 had shown rows, but it inherited the Desktop host env. Conclusion: the cache is the real data path, and a spawn is just a "refresh the cache" kick.
+- **Desktop use never refreshed the cache.** Cache age was always exactly the poll interval, so cache-first saves spawns only when the interactive CLI is also in use.
+- **Spawn time**: 2.8–3.7 s.
+- **Usage tracked Desktop activity**: five_hour rose from 21% to 38% over the run. This confirms the source is account-level.
