@@ -22,6 +22,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [How does Claude Code on Windows run statusLine, and can a hook chain an existing one?](tickets/003-windows-statusline-chaining.md): Yes. A NativeAOT hook runs the original through bash or PowerShell with byte-exact pass-through and a Job Object. Connect edits only `command`, atomically; Disconnect restores only if the command is unchanged.
 - [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
 - [Does the Desktop Code tab run the user's statusLine?](tickets/002-desktop-statusline.md): No. Only the terminal CLI runs it, and `rate_limits` arrives after the first response. Desktop-only Claude use is invisible to the hook.
+- [Can QuotaBot read Claude Usage from the CLI's /usage output?](tickets/014-usage-command-source.md): Yes. `claude -p "/usage"` takes about 3 s and costs $0, but it is backed by the OAuth usage endpoint through Claude Code's own login, and it can serve a silently cached result. There is also a logout race risk. CodexBar uses the same fallbacks.
 
 ## Not yet specified
 
