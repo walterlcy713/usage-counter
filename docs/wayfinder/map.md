@@ -1,0 +1,35 @@
+---
+title: QuotaBot — usage widget for Claude Code & Codex
+labels: [wayfinder:map]
+---
+
+## Destination
+
+A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widget (WPF, tray-controlled) showing Claude Code and Codex plan Usage, with nothing left to decide before `/forge` or a build session takes it.
+
+## Notes
+
+- Domain: Windows desktop app (C# WPF, .NET 10) reading local Provider data. Vocabulary lives in [`CONTEXT.md`](../../CONTEXT.md); use its terms.
+- Skills each session should consult: `grilling` + `domain-modeling` for grilling tickets, `prototype` for prototype tickets, `research` for research tickets.
+- Standing preferences: talk to Walter in Cantonese; repo docs in English. Official, local data sources only — no unofficial APIs. Never change `~/.claude/settings.json` or any proxy setting without Walter's explicit approval in chat.
+- Machine bandwidth rule (see `~/.claude/CLAUDE.md`): no large downloads, clones or installs without checking the proxy and asking Walter.
+
+## Decisions so far
+
+- [What is QuotaBot's product shape?](tickets/001-product-shape.md): Distributable Windows WPF widget. Shows local, official-source Usage % in three Views (Strip / Card / Robot), with Velopack updates, an EN/繁中 UI and no telemetry.
+
+## Not yet specified
+
+- **Bubble copy**: idle chatter and event lines, in English and Traditional Chinese, and the Robot's voice.
+- **Settings file**: schema, location, migration across updates, and what is settable only in the file versus in the tray.
+- **Uninstall / Disconnect edge cases**: a user edits `settings.json` after Connect, or the Claude config dir moves. Depends on "How does Claude Code on Windows run statusLine, and can a hook chain an existing one?".
+- **Spec assembly**: the final step that rolls every resolved ticket into the hand-off spec document.
+
+## Out of scope
+
+- Robot walking around the desktop (Shimeji-style). Ruled out for now and could come back as a future effort.
+- Multiple accounts per Provider.
+- Mac/Linux UI. The data layer stays portable, but no UI is built for those platforms.
+- Token counts and cost display.
+- Network refresh or unofficial usage APIs.
+- Code signing in v1.
