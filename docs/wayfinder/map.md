@@ -29,12 +29,14 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What drives Strip and Mood when a Provider has no 5-hour Window?](tickets/008-no-five-hour-window.md): Strip falls back to the shortest Window; Mood counts only real 5-hour Windows, else chill. Card labels come from length (`5h`, `Week`, `3d`, `Week · Sonnet`).
 - [Should old Snapshots be marked Stale after all?](tickets/011-stale-revisited.md): No greying. Card shows Snapshot age, and Codex rows older than 60 minutes get a ⏳ marker for unseen use on other devices.
 - [Does v1 need the statusLine hook at all?](tickets/016-hook-in-v1.md): No. Claude usage polling is the primary Claude source, on by default. The hook moves to v2.
+- [Is shipping v1 unsigned still acceptable?](tickets/012-signing-revisited.md): Yes. v1 ships unsigned, and the README covers SmartScreen and Smart App Control. Post-v1 signing is deferred.
 
 ## Not yet specified
 
 - **Bubble copy**: idle chatter and event lines, in English and Traditional Chinese, and the Robot's voice.
 - **Settings file**: schema, location, migration across updates, and what is settable only in the file versus in the tray.
 - **Toast / transparency spike**: confirm plain WinRT toasts and the transparent-window render cost on real hardware before the build commits. Possibly a task ticket once the Strip/Card and Robot prototypes exist.
+- **Post-v1 code signing**: SignPath Foundation (free, but the publisher shown is "SignPath Foundation" and it needs a CI build) versus alternatives. Revisit once v1 has shipped; the terms are in "Is shipping v1 unsigned still acceptable?".
 - **Spec assembly**: the final step that rolls every resolved ticket into the hand-off spec document.
 
 ## Out of scope

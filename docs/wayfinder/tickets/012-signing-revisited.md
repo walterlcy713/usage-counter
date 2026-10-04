@@ -3,7 +3,7 @@ id: 012
 title: Is shipping v1 unsigned still acceptable?
 labels: [wayfinder:grilling]
 parent: map
-status: open
+status: closed
 assignee: Walter
 blocked_by: []
 ---
@@ -35,3 +35,7 @@ blocked_by: []
     - Uninstall support.
   - **Risk**: SignPath may pause or terminate without notice, and may revoke certificates, even retroactively.
   - **Cost**: free.
+
+## Resolution
+
+Walter, 2026-10-05: **v1 ships unsigned**, with a README section on SmartScreen "Run anyway" and the Smart App Control limitation. Whether and how to sign after v1 (SignPath Foundation versus alternatives) is deferred until v1 is out. The terms above are kept for that decision.
