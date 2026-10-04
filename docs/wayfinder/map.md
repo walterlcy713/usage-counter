@@ -12,6 +12,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - Domain: Windows desktop app (C# WPF, .NET 10) reading local Provider data. Vocabulary lives in [`CONTEXT.md`](../../CONTEXT.md); use its terms.
 - Skills each session should consult: `grilling` + `domain-modeling` for grilling tickets, `prototype` for prototype tickets, `research` for research tickets.
 - Standing preferences: talk to Walter in Cantonese; repo docs in English. Official, local data sources only — no unofficial APIs. Never change `~/.claude/settings.json` or any proxy setting without Walter's explicit approval in chat.
+- Execution override (Walter, 2026-10-05): the map may carry build work where Walter asks for it. Started with the Claude usage source plus a soak runner for "Does /usage polling log the user out?".
 - Machine bandwidth rule (see `~/.claude/CLAUDE.md`): no large downloads, clones or installs without checking the proxy and asking Walter.
 
 ## Decisions so far
@@ -23,6 +24,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What are the semantics of Codex's rate_limits?](tickets/004-codex-rate-limits.md): Windows are identified by `window_minutes`, not slot, and are fixed, not rolling. `resets_at` can shift. Filter on `limit_id`. Find the newest Snapshot by line timestamp across all rollouts, not by mtime or folder.
 - [Does the Desktop Code tab run the user's statusLine?](tickets/002-desktop-statusline.md): No. Only the terminal CLI runs it, and `rate_limits` arrives after the first response. Desktop-only Claude use is invisible to the hook.
 - [Can QuotaBot read Claude Usage from the CLI's /usage output?](tickets/014-usage-command-source.md): Yes. `claude -p "/usage"` takes about 3 s and costs $0, but it is backed by the OAuth usage endpoint through Claude Code's own login, and it can serve a silently cached result. There is also a logout race risk. CodexBar uses the same fallbacks.
+- [How does a Desktop-only Claude user get Usage?](tickets/007-desktop-only-claude.md): Opt-in Claude usage polling. It reads Claude Code's `cachedUsageUtilization` first and spawns `claude -p "/usage"` only when the cache is more than 15 minutes old. statusLine wins when fresher.
 
 ## Not yet specified
 
