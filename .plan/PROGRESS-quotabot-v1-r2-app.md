@@ -19,12 +19,15 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - `--render-snapshots`: 56 PNGs; inspected 4 (Card dark en, Strip light zh-Hant, Card light zh-Hant with ⏳, Strip `7d · 5d2h`), all matching the Rings prototype;
   - `--smoke 15`: Codex and Claude (cache) connected, the tray created, a live Codex append picked up, clean shutdown, 0 UNHANDLED;
   - second instance: exit 0 in 234 ms, logging `show requested` and `already running, signalled`.
+- 2026-10-05: self-review pass 1 (Opus fallback) returned `changes` with 7 blockers. Looped back:
+  - to app: startup zombie; destructive reload to `.bad`; Connected per spec §3.2; logout→/login race; Sonnet label truncation; dead members; plus the non-blockers and the Task-Manager startup drift.
+  - to hygiene: README accuracy.
 
 ## State
 
 - In flight: none.
 - Integration: `feat/v1-app` has both tasks merged, and the acceptance is green.
-- Next move: self-review loop on `master..feat/v1-app`; merge into `master`; then r3.
+- Next move: integrate the loop-back fixes; review pass 2; merge into `master`; then r3.
 - Blockers and feature-splits: no remote (capability). r3 is the next contract.
 
 ## Decisions made autonomously
@@ -46,3 +49,19 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - **Why**: each one serves the contract or spec, and the icon change fixes a real exception from H.NotifyIcon's `IconSource` with non-URI images.
   - **Evidence**: the coder's report; the smoke logs show no UNHANDLED.
   - **Alternatives rejected**: none.
+- **What**: REVERSED the app coder's "logged-out Claude stays Connected". `NotLoggedIn` (no account) means not Connected, per spec §3.2. The `LoggedOut` outcome (account present) stays Connected and shows a notice-only block even with no Snapshot.
+  - **Why**: the reviewer showed it redefined a `CONTEXT.md` term and didn't even deliver the notice at cold start.
+  - **Evidence**: review pass 1, blocker 4.
+  - **Alternatives rejected**: amending the spec (the spec's definition is sound).
+- **What**: every `zh-*` UI culture, including Simplified, resolves to 繁中 under `language: system`.
+  - **Why**: v1 ships only en and zh-Hant, and a Simplified-Chinese reader reads 繁中 more easily than English.
+  - **Evidence**: `Loc.cs:47`; spec §1 (two languages).
+  - **Alternatives rejected**: mapping zh-Hans to English.
+- **What**: the Startup toggle also honours Task Manager's StartupApproved disable flag, so the docs/settings.md "can't drift" claim holds.
+  - **Why**: the reviewer showed drift.
+  - **Evidence**: review pass 1, separate-issue item 1.
+  - **Alternatives rejected**: editing the doc to admit the drift (the fix is small and in scope).
+- **What**: Velopack's own `--shortcuts Startup` link versus the App's `QuotaBot.lnk` toggle is settled in the r3 contract.
+  - **Why**: it depends on Velopack's shortcut naming and target.
+  - **Evidence**: review pass 1, separate-issue item 3.
+  - **Alternatives rejected**: guessing now.
