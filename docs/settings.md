@@ -7,7 +7,10 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
 - The settings file is `%LOCALAPPDATA%\QuotaBot\settings.json`. Logs live in `%LOCALAPPDATA%\QuotaBot\logs\`.
 - Both are **outside** Velopack's `current\` folder, so they survive updates. Velopack's uninstall deletes the whole `%LOCALAPPDATA%\QuotaBot` folder, so uninstalling also removes settings and logs.
 - Writes are atomic: write to `settings.json.tmp`, then rename. On a parse error, QuotaBot keeps the broken file as `settings.json.bad`, logs it and starts with defaults.
-- "Start with Windows" is **not** stored in the file. The Startup shortcut's existence is the state, so it can't drift if the user disables it in Task Manager or deletes the shortcut.
+- "Start with Windows" is **not** stored in the file.
+  - The state is the Startup shortcut `QuotaBot.lnk` existing **and** not being disabled by Task Manager. Task Manager records that in `HKCU\…\Explorer\StartupApproved\StartupFolder`, as a 12-byte value: an odd first byte (`03…`) means disabled, and `02…` means enabled.
+  - So the tray can't drift from reality if the user disables QuotaBot in Task Manager or deletes the shortcut.
+  - Turning it on from the tray recreates the shortcut and clears a Task Manager "disabled" marker.
 
 ## Schema (v1), with defaults
 

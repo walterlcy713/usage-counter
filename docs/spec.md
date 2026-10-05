@@ -223,7 +223,7 @@ Source: "Can a Velopack-installed WPF app do toasts, start-with-Windows and auto
 
 - **Install**: Velopack, per-user (`%LOCALAPPDATA%\QuotaBot`), no admin. Pack with `--shortcuts StartMenuRoot,Startup`, so Start with Windows is on by default.
   - The tray toggle deletes or recreates the Startup shortcut.
-  - The shortcut's existence is the state.
+  - The state is the shortcut existing and not being disabled in Task Manager (StartupApproved), as `docs/settings.md` describes.
 - **Updates**: the GitHub Releases source on the public repo.
   - Checks run at app start and every 24 h; each check is one API call.
   - "Check for updates" runs a check on demand.

@@ -23,6 +23,11 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - to app: startup zombie; destructive reload to `.bad`; Connected per spec §3.2; logout→/login race; Sonnet label truncation; dead members; plus the non-blockers and the Task-Manager startup drift.
   - to hygiene: README accuracy.
 - 2026-10-05: the loop-back fixes are merged: hygiene fc7391d (35189bb); app 53aa13f and edfd7fc (c3e94dc). Re-ran the acceptance: 0 warnings; Core 77/77, App 86/86; 56 snapshots; clean smoke; 0 UNHANDLED. No leftover processes.
+- 2026-10-05: review pass 2 found every pass-1 finding fixed. It raised 3 new blockers:
+  - P2-1: the `.bad` notice was re-logged on every settings change.
+  - P2-2: spawns were unbounded while logged out.
+  - P2-3: the StartupApproved encoding was unverified.
+  - P2-1, P2-2 and 6 non-blockers looped back to app. The tech-lead cleared P2-3 with evidence and fixed the docs wording (`docs/settings.md`, spec §5).
 
 ## State
 
@@ -73,3 +78,13 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - **Why**: consistent with spec §3.2 and the safety rules.
   - **Evidence**: the coder's report.
   - **Alternatives rejected**: none.
+- **What**: P2-3 is cleared. The StartupApproved encoding is 12 bytes; `02` + zeros means enabled, and an odd first byte (`03…`) means disabled.
+  - **Why**: ground truth from this machine.
+  - **Evidence**: a read-only `reg query HKCU\…\StartupApproved\Run` shows 14 enabled entries, each `020000000000000000000000`, and Task-Manager-disabled "Docker Desktop" as `030000000000000000000000`. `StartupFolder` uses the same value format. No QuotaBot entry was read or written.
+  - **Alternatives rejected**: asking Walter to toggle Task Manager manually (unnecessary given the evidence).
+- **What**: P2-2 design.
+  - During logout, a state-file event first re-reads the cache off the UI thread; a cache refreshed after the logout means resume without a spawn.
+  - Otherwise there is at most one spawn per `max(5 min, pollInterval/3)`, with events coalesced.
+  - **Why**: spec §3.2 minimum interval, and §8 logout risk (spawns must stay rare).
+  - **Evidence**: review pass 2, P2-2.
+  - **Alternatives rejected**: waiting the full interval (a fresh login would go unnoticed for 15 min); resuming only on an account change (a re-login with the same account doesn't change the uuid).
