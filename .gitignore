@@ -2,3 +2,5 @@
 .claude/worktrees/
 bin/
 obj/
+publish/
+releases/
