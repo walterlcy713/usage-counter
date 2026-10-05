@@ -9,8 +9,8 @@ entirely from the system tray, and speaks English and 繁體中文.
 
 ## Status
 
-**v1 in development.** The Strip and Card Views and the tray menu work; the
-Robot animation, Usage alerts and the installer are coming next.
+**v1 complete** — Strip, Card and Robot Views, Alerts, auto-update. Releases
+start once the GitHub repository is published.
 
 ## How it gets your usage
 
@@ -53,11 +53,13 @@ With Claude usage polling off, QuotaBot doesn't show Claude Code.
 
 ## Install
 
-Once releases exist:
-
 1. Download `QuotaBot-win-Setup.exe` from GitHub Releases.
 2. Run it. It installs per-user — no admin rights needed.
 3. QuotaBot starts with Windows by default (toggle it in the tray).
+
+Updates install automatically: QuotaBot downloads them in the background and
+applies them on the next restart, or right away from the tray's
+**Restart to update**.
 
 ### Unsigned build notice
 
@@ -102,10 +104,17 @@ dotnet test QuotaBot.slnx -c Release
 node tools/robot-export/export.mjs   # regenerate Robot sprites
 ```
 
+## Releasing
+
+Tag `vX.Y.Z` and push the tag; CI publishes the installer to GitHub Releases.
+See [docs/releasing.md](docs/releasing.md), including local packaging with
+`build/pack.ps1`.
+
 ## Project docs
 
 - [docs/spec.md](docs/spec.md) — product spec
 - [docs/settings.md](docs/settings.md) — settings reference
+- [docs/releasing.md](docs/releasing.md) — cutting a release
 - [docs/bubble-copy.md](docs/bubble-copy.md) — Robot speech-bubble copy
 - [docs/robot-art-brief.md](docs/robot-art-brief.md) — Robot art brief
 - [CONTEXT.md](CONTEXT.md) — domain vocabulary
