@@ -30,7 +30,7 @@ public sealed record UsageCommandResult(
 /// Runs <c>claude -p "/usage"</c> — a local command that prints account-level Usage without a
 /// model request. Claude Code fetches the numbers with its own login; QuotaBot never sees a token.
 /// </summary>
-public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout)
+public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout, string? configDirOverride = null)
 {
     private static readonly string[] LoggedOutMarkers =
         ["Not logged in", "Please run /login", "Invalid API key", "OAuth token has expired", "authentication_error"];
@@ -53,7 +53,7 @@ public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout
         };
         foreach (var arg in (string[])["-p", "/usage", "--output-format", "json", "--no-session-persistence"])
             startInfo.ArgumentList.Add(arg);
-        ClaudeChildEnvironment.Sanitize(startInfo.Environment);
+        BuildEnvironment(startInfo.Environment, configDirOverride);
 
         var stopwatch = Stopwatch.StartNew();
         using var process = Process.Start(startInfo)!;
@@ -76,6 +76,14 @@ public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
         return Classify(process.ExitCode, stopwatch.Elapsed, stdout, stderr);
+    }
+
+    /// <summary>Strips host-session variables, then points the child at the configured config dir.</summary>
+    internal static void BuildEnvironment(IDictionary<string, string?> environment, string? configDirOverride)
+    {
+        ClaudeChildEnvironment.Sanitize(environment);
+        if (!string.IsNullOrWhiteSpace(configDirOverride))
+            environment["CLAUDE_CONFIG_DIR"] = configDirOverride;
     }
 
     private static UsageCommandResult Classify(int exitCode, TimeSpan duration, string stdout, string stderr)

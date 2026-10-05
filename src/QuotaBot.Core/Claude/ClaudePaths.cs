@@ -5,9 +5,13 @@ public static class ClaudePaths
     /// <summary>
     /// Claude Code keeps its global state file at <c>~/.claude.json</c>, or inside
     /// <c>CLAUDE_CONFIG_DIR</c> when that is set.
+    /// <c>configDirOverride</c> (settings.advanced.claudeConfigDir) wins over both.
     /// </summary>
-    public static string GlobalStateFile()
+    public static string GlobalStateFile(string? configDirOverride = null)
     {
+        if (!string.IsNullOrWhiteSpace(configDirOverride))
+            return Path.Combine(configDirOverride, ".claude.json");
+
         var configDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configDir))
             return Path.Combine(configDir, ".claude.json");
