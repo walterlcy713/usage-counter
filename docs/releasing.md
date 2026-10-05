@@ -8,7 +8,8 @@ The installed app updates itself from the same Releases (see
 
 1. Create the GitHub repository. It must be **public**: the updater reads
    Releases without a token.
-2. Push `master`. CI (`.github/workflows/ci.yml`) builds and tests every push.
+2. Push `master`. CI (`.github/workflows/ci.yml`) builds and tests every push to master and every
+   pull request.
 
 ## Cutting a release
 
@@ -50,9 +51,6 @@ powershell -ExecutionPolicy Bypass -File build/pack.ps1 -Version 0.1.0
   `QuotaBot-win-Portable.zip`, `releases.win.json`, `RELEASES`,
   `assets.win.json`). Both folders are gitignored.
 - `-Configuration` defaults to `Release`.
-- `vpk pack` refuses an app whose `Program.Main` doesn't call
-  `VelopackApp.Build().Run()`. `-SkipVeloAppCheck` bypasses that for local test
-  builds only; releases must never use it.
 - `vpk` is pinned in `.config/dotnet-tools.json`; `dotnet tool restore`
   installs it.
 
@@ -65,6 +63,15 @@ After each release, on a **clean Windows user account**:
 - [ ] Both Providers (Claude Code and Codex) show Usage.
 - [ ] With the previous version installed, the new version downloads in the
       background and applies on restart (or via "Restart to update").
+- [ ] Robot View: hovering shows the summary Bubble and holds the thumbs-up;
+      clicking plays the jump; dragging moves the widget without triggering a
+      click; Mood changes with 5-hour Window Usage.
+- [ ] Alerts: crossing the threshold gives exactly one toast plus the alert
+      animation; a Reset gives the celebrate animation, plus a toast only when
+      the Reset toast is on.
+- [ ] Click-through + Ctrl works over the Robot.
+- [ ] Crisp at 1x and 2x on 100%, 125% and 150% displays, and on a mixed-DPI
+      multi-monitor setup if available.
 - [ ] Uninstall from Settings → Apps: `%LOCALAPPDATA%\QuotaBot` is removed.
 
 ## Signing

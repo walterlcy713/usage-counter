@@ -87,6 +87,9 @@ Right-click the tray icon for the menu:
 | Alerts | Alert when a Window's Usage crosses a threshold |
 | Language | English / 繁體中文 |
 | Start with Windows | Launch at sign-in |
+| Check for updates | Check GitHub Releases now (shows "Updates not configured" in builds without a repo URL) |
+| Restart to update | Appears when an update is ready; restarts into it |
+| Exit | Quit QuotaBot |
 
 Settings are stored in `%LOCALAPPDATA%\QuotaBot\settings.json`. See
 [docs/settings.md](docs/settings.md) for every key.

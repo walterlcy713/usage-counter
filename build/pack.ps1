@@ -7,10 +7,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$RepoUrl = '',
-    [string]$Configuration = 'Release',
-    # Skips vpk's check that Program.Main calls VelopackApp.Build().Run().
-    # Only for local builds of an App that does not integrate Velopack yet; releases must not use it.
-    [switch]$SkipVeloAppCheck
+    [string]$Configuration = 'Release'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,13 +34,10 @@ try {
             "-p:Version=$Version" "-p:QuotaBotRepoUrl=$RepoUrl" -o $publishDir
     }
 
-    $extraPackArgs = @()
-    if ($SkipVeloAppCheck) { $extraPackArgs += '--skipVeloAppCheck' }
-
     Invoke-Step 'vpk pack' {
         dotnet vpk pack --packId QuotaBot --packTitle QuotaBot --packVersion $Version `
             --packDir $publishDir --mainExe QuotaBot.exe --shortcuts 'StartMenuRoot,Startup' `
-            --outputDir $releasesDir @extraPackArgs
+            --outputDir $releasesDir
     }
 
     Write-Host '==> Produced files'
