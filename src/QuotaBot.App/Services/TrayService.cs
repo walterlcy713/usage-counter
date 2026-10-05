@@ -31,7 +31,7 @@ public sealed class TrayService : IDisposable
         _icon = new TaskbarIcon
         {
             ToolTipText = "QuotaBot",
-            IconSource = TrayImage(),
+            Icon = TrayIcon(),
             NoLeftClickDelay = true,
         };
         _icon.TrayMouseDoubleClick += (_, _) => _setWidgetVisible(true);
@@ -148,7 +148,11 @@ public sealed class TrayService : IDisposable
     }
 
     /// <summary>Frame 1 of idle_chill, nearest-neighbour scaled to 32 × 32.</summary>
-    private static ImageSource? TrayImage()
+    /// <remarks>
+    /// H.NotifyIcon's <c>IconSource</c> only converts URI-backed images, so the generated frame is
+    /// wrapped in an in-memory .ico (a PNG-compressed entry) and set as <c>Icon</c>.
+    /// </remarks>
+    private static System.Drawing.Icon? TrayIcon()
     {
         var frame = WidgetVm.LoadFrame(WidgetVm.RobotAsset("idle_chill"));
         if (frame is null)
@@ -159,8 +163,23 @@ public sealed class TrayService : IDisposable
             dc.DrawImage(frame, new Rect(0, 0, 32, 32));
         var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var png = new MemoryStream();
+        encoder.Save(png);
+
+        var ico = new MemoryStream();
+        using (var w = new BinaryWriter(ico, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((ushort)0); w.Write((ushort)1); w.Write((ushort)1);        // ICONDIR: reserved, type=icon, count=1
+            w.Write((byte)32); w.Write((byte)32); w.Write((byte)0); w.Write((byte)0);
+            w.Write((ushort)1); w.Write((ushort)32);                            // planes, bit count
+            w.Write((uint)png.Length); w.Write((uint)22);                       // size, offset
+            w.Write(png.ToArray());
+        }
+        ico.Position = 0;
+        return new System.Drawing.Icon(ico);
     }
 
     public void Dispose() => _icon.Dispose();
