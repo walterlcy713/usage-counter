@@ -18,6 +18,7 @@ public sealed class SettingsService : IDisposable
     private readonly Timer _saveTimer;
     private readonly object _gate = new();
     private string? _lastHash;
+    private string? _lastRejectedHash;
     private bool _savePending;
 
     public SettingsService(string path)
@@ -25,6 +26,7 @@ public sealed class SettingsService : IDisposable
         _path = Path.GetFullPath(path);
         _store = new SettingsStore(_path);
         Current = _store.Load();
+        LoadIssue = _store.LastLoadIssue;
         _lastHash = HashOfFile();
         _saveTimer = new Timer(_ => Flush());
 
@@ -40,7 +42,8 @@ public sealed class SettingsService : IDisposable
         _watcher.EnableRaisingEvents = true;
     }
 
-    public string FilePath => _path;
+    /// <summary>Set when the file was unreadable at startup and was moved to <c>.bad</c>.</summary>
+    public string? LoadIssue { get; }
 
     public AppSettings Current { get; private set; }
 
@@ -76,7 +79,7 @@ public sealed class SettingsService : IDisposable
                 _store.Save(Current);
                 _lastHash = HashOfFile();
             }
-            catch (IOException e)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Warning?.Invoke($"settings save failed: {e.Message}");
             }
@@ -85,7 +88,8 @@ public sealed class SettingsService : IDisposable
 
     private void OnFileEvent()
     {
-        // Editors save in several steps; retry briefly while the file is locked or half-written.
+        // Retry briefly while an editor still holds the file locked. Invalid content (half-written,
+        // JSONC comments, wrong types) is not retried: Current is kept until the next change event.
         for (var attempt = 0; attempt < 5; attempt++)
         {
             try
@@ -95,9 +99,17 @@ public sealed class SettingsService : IDisposable
                     var hash = HashOfFile();
                     if (hash is null || hash == _lastHash)
                         return;
+                    if (!_store.TryRead(out var next, out var error))
+                    {
+                        if (hash != _lastRejectedHash)
+                        {
+                            _lastRejectedHash = hash;
+                            Warning?.Invoke($"settings reload skipped, keeping current settings: {error?.GetType().Name}: {error?.Message}");
+                        }
+                        return;
+                    }
                     _lastHash = hash;
-                    Current = _store.Load();
-                    _lastHash = HashOfFile();
+                    Current = next;
                 }
                 Changed?.Invoke();
                 return;
@@ -105,6 +117,11 @@ public sealed class SettingsService : IDisposable
             catch (IOException)
             {
                 Thread.Sleep(50);
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Warning?.Invoke($"settings reload failed: {e.Message}");
+                return;
             }
         }
         Warning?.Invoke("settings reload failed: file stayed locked");

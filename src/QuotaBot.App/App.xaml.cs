@@ -48,13 +48,18 @@ public partial class App : Application
     private ImageSource? _robotFrame;
     private string? _appliedLanguage;
     private volatile bool _shuttingDown;
+    private bool _started;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         _args = StartupArgs.Parse(e.Args);
         HookUnhandledExceptions();
+        StartupGuard.Run(StartCore, OnStartupFailed);
+    }
 
+    private void StartCore()
+    {
         if (_args.RenderSnapshotsDir is { } snapshotDir)
         {
             var written = SnapshotRenderer.Render(snapshotDir);
@@ -86,6 +91,8 @@ public partial class App : Application
         _settings = new SettingsService(_args.SettingsPath);
         _settings.Warning += message => Log.Warn(message);
         _settings.Changed += () => Dispatcher.BeginInvoke(OnSettingsChanged);
+        if (_settings.LoadIssue is { } issue)
+            Log.Warn(issue);
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
 
@@ -105,7 +112,9 @@ public partial class App : Application
         var startupFolder = _args.SmokeSeconds is null
             ? Environment.GetFolderPath(Environment.SpecialFolder.Startup)
             : Path.Combine(settingsDir, "Startup");
-        _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!),
+        // Smoke runs never read or write the real Task Manager StartupApproved key.
+        var approvedKey = _args.SmokeSeconds is null ? StartupShortcut.ApprovedKeyPath : @"Software\QuotaBotSmoke\StartupApproved";
+        _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey),
             () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"));
         Log.Info("tray created");
 
@@ -121,12 +130,40 @@ public partial class App : Application
             };
             timer.Start();
         }
+        _started = true;
+    }
+
+    /// <summary>Startup failed: report it, free the single-instance mutex and exit non-zero.</summary>
+    private void OnStartupFailed(Exception error)
+    {
+        if (Log.IsInitialized)
+            Log.Error($"startup failed: {error}");
+        else
+            StartupGuard.WriteFallback(StartupGuard.FallbackLogPath, error);
+        _shuttingDown = true;
+        try
+        {
+            _hub?.Dispose();
+            _tray?.Dispose();
+            _theme?.Dispose();
+            _settings?.Dispose();
+            _widget?.Close();
+        }
+        catch (Exception cleanup)
+        {
+            if (Log.IsInitialized)
+                Log.Warn($"cleanup after failed startup: {cleanup.Message}");
+        }
+        ReleaseMutex();
+        Shutdown(1);
     }
 
     private void OnSettingsChanged()
     {
         if (_settings is null || _shuttingDown)
             return;
+        if (_settings.LoadIssue is { } issue)
+            Log.Warn(issue);
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
         _hub?.Reconfigure();
@@ -152,7 +189,8 @@ public partial class App : Application
         var s = _settings.Current;
         var now = DateTimeOffset.Now;
         var shown = ProviderVm.Shown(s, _hub.IsConnected);
-        var providers = ProviderVm.Build(Loc.Instance, _hub.Tracker.Views(now, shown), now);
+        var providers = ProviderVm.Build(Loc.Instance, _hub.Tracker.Views(now, shown), now,
+            noticeOnly: shown.Where(_hub.IsLoggedOut).ToList());
         var dpi = _widget?.DpiScale ?? 1.0;
         _vm.Set(providers, s.View, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"],
             Placement.RobotDip(s.Robot.Scale, dpi), _robotFrame);
@@ -214,13 +252,18 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _shuttingDown = true;
-        if (_mutex is not null)
-        {
-            try { _mutex.ReleaseMutex(); } catch (ApplicationException) { }
-            _mutex.Dispose();
-        }
+        ReleaseMutex();
         _showEvent?.Dispose();
         base.OnExit(e);
+    }
+
+    private void ReleaseMutex()
+    {
+        if (_mutex is null)
+            return;
+        try { _mutex.ReleaseMutex(); } catch (ApplicationException) { }
+        _mutex.Dispose();
+        _mutex = null;
     }
 
     private void HookUnhandledExceptions()
@@ -228,7 +271,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, e) =>
         {
             Log.Error($"UNHANDLED (dispatcher): {e.Exception}");
-            e.Handled = true;
+            // Before startup completes, let it crash: a half-started App must not linger holding the mutex.
+            e.Handled = _started;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"UNHANDLED (appdomain): {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) =>

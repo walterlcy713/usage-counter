@@ -71,6 +71,40 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void Logged_out_without_snapshot_gives_a_notice_only_block()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.Codex, Now, SnapshotSource.CodexRollout, [new Window("five_hour", 10, Now.AddHours(1), 300)]), Now);
+
+        var vms = ProviderVm.Build(En, tracker.Views(Now, [Provider.ClaudeCode, Provider.Codex]), Now,
+            noticeOnly: [Provider.ClaudeCode]);
+
+        Assert.Equal(["Claude", "Codex"], vms.Select(v => v.Name));
+        var claude = vms[0];
+        Assert.True(claude.LoggedOut);
+        Assert.Null(claude.Strip);
+        Assert.False(claude.HasStrip);
+        Assert.Empty(claude.Windows);
+        Assert.Equal("", claude.AgeText);
+        Assert.Equal("/login", claude.StripLine2);
+        Assert.Equal("", claude.StripPercentText);
+        Assert.True(vms[1].HasStrip);
+        Assert.Equal("10%", vms[1].StripPercentText);
+    }
+
+    [Fact]
+    public void Notice_only_is_ignored_when_a_snapshot_exists()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now, SnapshotSource.ClaudeUsageCache, [new Window("five_hour", 10, Now.AddHours(1), 300)]), Now);
+
+        var vms = ProviderVm.Build(En, tracker.Views(Now, [Provider.ClaudeCode]), Now, noticeOnly: [Provider.ClaudeCode]);
+
+        Assert.Single(vms);
+        Assert.True(vms[0].HasStrip);
+    }
+
+    [Fact]
     public void Logged_out_is_carried()
     {
         var tracker = new UsageTracker(90);

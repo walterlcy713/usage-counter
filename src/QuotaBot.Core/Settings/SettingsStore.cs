@@ -41,8 +41,12 @@ public sealed class SettingsStore
         _migrations = migrations;
     }
 
+    /// <summary>Set when the last <see cref="Load"/> moved a broken file to <c>.bad</c>, with the reason.</summary>
+    public string? LastLoadIssue { get; private set; }
+
     public AppSettings Load()
     {
+        LastLoadIssue = null;
         if (!File.Exists(_path))
             return new AppSettings();
 
@@ -56,16 +60,39 @@ public sealed class SettingsStore
             // Anything wrong with the content (bad JSON, wrong value types, a failing migration):
             // keep the file for the user to inspect and start with defaults.
             File.Move(_path, _path + ".bad", overwrite: true);
+            LastLoadIssue = $"settings file unreadable, kept as {Path.GetFileName(_path)}.bad and using defaults: {e.GetType().Name}: {e.Message}";
             return new AppSettings();
         }
     }
 
-    private AppSettings LoadFrom(string text)
+    /// <summary>
+    /// Reads, migrates and normalises like <see cref="Load"/>, but never moves or writes files —
+    /// for live reloads, where the file may be half-written by an editor.
+    /// </summary>
+    public bool TryRead(out AppSettings settings, out Exception? error)
+    {
+        settings = new AppSettings();
+        error = null;
+        if (!File.Exists(_path))
+            return true;
+        try
+        {
+            settings = Parse(File.ReadAllText(_path), out _, out _);
+            return true;
+        }
+        catch (Exception e) when (e is not IOException and not UnauthorizedAccessException)
+        {
+            error = e;
+            return false;
+        }
+    }
+
+    private AppSettings Parse(string text, out bool migrated, out int version)
     {
         var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("settings root is not an object");
 
-        var version = root["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) ? Math.Max(1, n) : 1;
-        var migrated = version < _currentVersion;
+        version = root["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) ? Math.Max(1, n) : 1;
+        migrated = version < _currentVersion;
         if (migrated)
         {
             for (var step = version; step < _currentVersion; step++)
@@ -75,6 +102,12 @@ public sealed class SettingsStore
 
         var settings = root.Deserialize<AppSettings>(JsonOptions) ?? new AppSettings();
         Normalize(settings);
+        return settings;
+    }
+
+    private AppSettings LoadFrom(string text)
+    {
+        var settings = Parse(text, out var migrated, out var version);
         if (migrated)
         {
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(_path) ?? ".", $"settings.v{version}.json"), text);
