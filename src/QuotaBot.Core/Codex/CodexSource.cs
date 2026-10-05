@@ -35,11 +35,24 @@ public sealed class CodexSource : IDisposable
 
     public Snapshot? Latest { get; private set; }
 
-    /// <summary>The last refresh failure (Core has no logger); null after a successful refresh.</summary>
+    /// <summary>
+    /// The last reader/refresh failure; cleared by the next successful refresh.
+    /// Subscriber exceptions never land here (see <see cref="RefreshFailed"/>).
+    /// </summary>
     public Exception? LastError { get; private set; }
 
-    /// <summary>Raised only when <see cref="Latest"/>'s ObservedAt advances.</summary>
+    /// <summary>
+    /// Raised only when <see cref="Latest"/>'s ObservedAt advances. Each subscriber is called
+    /// separately; one that throws doesn't stop the others, and its exception goes to
+    /// <see cref="RefreshFailed"/>. <see cref="Latest"/> advances regardless.
+    /// </summary>
     public event Action<Snapshot>? SnapshotChanged;
+
+    /// <summary>
+    /// Raised with each reader/refresh exception and each exception a <see cref="SnapshotChanged"/>
+    /// subscriber throws. Exceptions thrown by its own handlers are swallowed.
+    /// </summary>
+    public event Action<Exception>? RefreshFailed;
 
     public void Start()
     {
@@ -102,19 +115,38 @@ public sealed class CodexSource : IDisposable
             catch (Exception e)
             {
                 LastError = e;
+                ReportFailure(e);
                 return;
             }
 
             if (next is null || (Latest is not null && next.ObservedAt <= Latest.ObservedAt))
                 return;
             Latest = next;
+            foreach (var subscriber in SnapshotChanged?.GetInvocationList() ?? [])
+            {
+                try
+                {
+                    ((Action<Snapshot>)subscriber)(next);
+                }
+                catch (Exception e)
+                {
+                    ReportFailure(e);
+                }
+            }
+        }
+    }
+
+    private void ReportFailure(Exception error)
+    {
+        foreach (var handler in RefreshFailed?.GetInvocationList() ?? [])
+        {
             try
             {
-                SnapshotChanged?.Invoke(next);
+                ((Action<Exception>)handler)(error);
             }
-            catch (Exception e)
+            catch
             {
-                LastError = e;
+                // A failing failure handler has nowhere left to report to.
             }
         }
     }

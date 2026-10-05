@@ -70,4 +70,61 @@ public sealed class CodexSourceTests
         Assert.Equal(1600, seen.Count);
         Assert.Equal(seen.Order(), seen);
     }
+
+    [Fact]
+    public void Throwing_subscriber_is_reported_and_others_still_receive()
+    {
+        var snap = new Snapshot(Provider.Codex, T0, SnapshotSource.CodexRollout, []);
+        using var source = new CodexSource(() => snap, TimeProvider.System, TimeSpan.FromMinutes(5));
+        var boom = new InvalidOperationException("handler bug");
+        var failures = new List<Exception>();
+        Snapshot? second = null;
+        source.SnapshotChanged += _ => throw boom;
+        source.SnapshotChanged += s => second = s;
+        source.RefreshFailed += failures.Add;
+
+        source.RefreshNow();
+
+        Assert.Same(snap, second);
+        Assert.Equal([boom], failures);
+        Assert.Null(source.LastError);
+        Assert.Same(snap, source.Latest);
+    }
+
+    [Fact]
+    public void Reader_error_raises_refresh_failed_and_clears_on_success()
+    {
+        var calls = 0;
+        var boom = new IOException("boom");
+        using var source = new CodexSource(
+            () => ++calls == 1 ? throw boom : new Snapshot(Provider.Codex, T0, SnapshotSource.CodexRollout, []),
+            TimeProvider.System, TimeSpan.FromMinutes(5));
+        var failures = new List<Exception>();
+        source.RefreshFailed += failures.Add;
+
+        source.RefreshNow();
+        Assert.Equal([boom], failures);
+        Assert.Same(boom, source.LastError);
+
+        source.RefreshNow();
+        Assert.Null(source.LastError);
+        Assert.NotNull(source.Latest);
+    }
+
+    [Fact]
+    public void Throwing_refresh_failed_handler_does_not_break_refresh()
+    {
+        var calls = 0;
+        using var source = new CodexSource(
+            () => ++calls == 1 ? throw new IOException("boom") : new Snapshot(Provider.Codex, T0, SnapshotSource.CodexRollout, []),
+            TimeProvider.System, TimeSpan.FromMinutes(5));
+        source.RefreshFailed += _ => throw new InvalidOperationException("handler of handler");
+        source.SnapshotChanged += _ => throw new InvalidOperationException("subscriber");
+
+        source.RefreshNow();
+        source.RefreshNow();
+
+        Assert.NotNull(source.Latest);
+        Assert.Null(source.LastError);
+    }
 }
