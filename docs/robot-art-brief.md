@@ -18,6 +18,7 @@ Decided in "What should the Robot look like, and what's the art brief?" (`docs/w
 | Headroom | Jumps may lift the character up to 9 px. Keep fin tips inside the frame at the highest jump pose |
 | Playback | 8 fps. The app scales by whole numbers only (1× = 96 px, 2× = 192 px) with nearest-neighbour sampling |
 | Manifest | `assets/robot/robot.json` lists the animations (below). The app reads frame counts and loop flags from it, so art can change without code changes |
+| Mood variants | `hover` and `talk` follow the current Mood, so they also ship as `<anim>@idle_sweat.png` and `<anim>@idle_panic.png`. The base file is the chill version; sleep uses the base |
 
 ```json
 {
@@ -28,9 +29,9 @@ Decided in "What should the Robot look like, and what's the art brief?" (`docs/w
     "idle_sweat": { "frames": 6, "loop": true },
     "idle_panic": { "frames": 6, "loop": true },
     "sleep":      { "frames": 4, "loop": true },
-    "hover":      { "frames": 4, "loop": false, "holdLast": true },
+    "hover":      { "frames": 4, "loop": false, "holdLast": true, "moodVariants": ["idle_sweat", "idle_panic"] },
     "click":      { "frames": 8, "loop": false },
-    "talk":       { "frames": 4, "loop": true },
+    "talk":       { "frames": 4, "loop": true, "moodVariants": ["idle_sweat", "idle_panic"] },
     "celebrate":  { "frames": 8, "loop": false },
     "alert":      { "frames": 6, "loop": false }
   }
