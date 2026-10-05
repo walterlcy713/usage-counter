@@ -28,8 +28,8 @@ Inputs carried from r1 (`.plan/quotabot-v1-r1-foundations.md` → *Feature-split
 
 ## Acceptance criteria
 
-- [ ] `dotnet build QuotaBot.slnx -c Release` has 0 warnings and 0 errors, and `QuotaBot.slnx` includes `src/QuotaBot.App` and `tests/QuotaBot.App.Tests`.
-- [ ] `dotnet test QuotaBot.slnx -c Release` passes. The new tests cover:
+- [x] `dotnet build QuotaBot.slnx -c Release` has 0 warnings and 0 errors, and `QuotaBot.slnx` includes `src/QuotaBot.App` and `tests/QuotaBot.App.Tests`.
+- [x] `dotnet test QuotaBot.slnx -c Release` passes. The new tests cover:
   - placement math: anchor/offset to window rect and back, nearest-corner on drop, clamping to the work area, missing monitor falling back to the primary, sizes in DIPs at 100%, 125% and 150%;
   - duration and label formatting in en and zh-Hant (§4.2 strings, as specified in the task brief);
   - localisation key parity: every key exists in both en and zh-Hant;
@@ -37,23 +37,24 @@ Inputs carried from r1 (`.plan/quotabot-v1-r1-foundations.md` → *Feature-split
   - the Startup-shortcut toggle against a temp folder;
   - `SettingsService` reloading on an external edit and ignoring its own saves;
   - the Claude `configDirOverride` (state-file path and child environment).
-- [ ] `src/QuotaBot.App/bin/Release/net10.0-windows10.0.19041.0/QuotaBot.exe --render-snapshots <dir>` exits 0 and writes these PNGs, rendered off-screen at 1.0 DPI:
+- [x] `src/QuotaBot.App/bin/Release/net10.0-windows10.0.19041.0/QuotaBot.exe --render-snapshots <dir>` exits 0 and writes these PNGs, rendered off-screen at 1.0 DPI:
   - the 7 prototype scenarios (as named in the task brief);
   - × {strip, card};
   - × {dark, light};
   - × {en, zh-Hant};
   - = 56 files named `<scenario>-<view>-<theme>-<lang>.png`.
+  - Later a review added an 8th scenario, `claude-logged-out`, so the renderer now writes 64 files. The 56 named here are a subset.
   - The tech-lead inspects a sample against the Rings prototype (branch `prototype/strip-card`, variant B).
-- [ ] `QuotaBot.exe --smoke 20 --settings <temp>\settings.json --no-claude-spawn` runs 20 s against real data and then exits 0. Its log (`<temp>\logs\…`, a log dir redirected next to the settings file in smoke mode) shows:
+- [x] `QuotaBot.exe --smoke 20 --settings <temp>\settings.json --no-claude-spawn` runs 20 s against real data and then exits 0. Its log (`<temp>\logs\…`, a log dir redirected next to the settings file in smoke mode) shows:
   - startup;
   - a Codex Snapshot from the real `~/.codex`;
   - a Claude Snapshot read from Claude Code's cache, or "not connected" with the reason;
   - the tray created;
   - a clean shutdown;
   - no unhandled exceptions.
-- [ ] Single instance: while a `--smoke 20` instance runs, a second `QuotaBot.exe --smoke 5` with the same settings path exits 0 within 3 s and logs "already running, signalled", and the first instance logs "show requested".
-- [ ] `.github/workflows/ci.yml` builds and tests `QuotaBot.slnx` on `windows-latest` with .NET 10. It is validated by YAML parse; there is no remote to run it on.
-- [ ] `README.md` and `LICENSE` (MIT) exist. The README states the privacy promise from spec §1 and the SmartScreen and Smart App Control note from §5.
+- [x] Single instance: while a `--smoke 20` instance runs, a second `QuotaBot.exe --smoke 5` with the same settings path exits 0 within 3 s and logs "already running, signalled", and the first instance logs "show requested".
+- [x] `.github/workflows/ci.yml` builds and tests `QuotaBot.slnx` on `windows-latest` with .NET 10. It is validated by YAML parse; there is no remote to run it on.
+- [x] `README.md` and `LICENSE` (MIT) exist. The README states the privacy promise from spec §1 and the SmartScreen and Smart App Control note from §5.
 
 ## Surroundings survey
 

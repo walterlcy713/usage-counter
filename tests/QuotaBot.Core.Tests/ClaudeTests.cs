@@ -66,4 +66,33 @@ public sealed class ClaudeTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Global_state_file_uses_config_dir_override()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qb-override");
+        Assert.Equal(Path.Combine(dir, ".claude.json"), ClaudePaths.GlobalStateFile(dir));
+        Assert.Equal(ClaudePaths.GlobalStateFile(), ClaudePaths.GlobalStateFile(null));
+    }
+
+    [Fact]
+    public void Child_environment_sets_config_dir_override_after_sanitizing()
+    {
+        var env = new Dictionary<string, string?> { ["CLAUDECODE"] = "1", ["CLAUDE_CONFIG_DIR"] = "old" };
+
+        ClaudeUsageCommand.BuildEnvironment(env, @"C:\cfg");
+
+        Assert.Equal(@"C:\cfg", env["CLAUDE_CONFIG_DIR"]);
+        Assert.False(env.ContainsKey("CLAUDECODE"));
+    }
+
+    [Fact]
+    public void Child_environment_keeps_config_dir_without_override()
+    {
+        var env = new Dictionary<string, string?> { ["CLAUDE_CONFIG_DIR"] = "old" };
+
+        ClaudeUsageCommand.BuildEnvironment(env, null);
+
+        Assert.Equal("old", env["CLAUDE_CONFIG_DIR"]);
+    }
 }
