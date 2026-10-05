@@ -29,7 +29,7 @@ public static partial class UsageTextParser
             var resetsAt = row.Groups["reset"].Success
                 ? ParseReset(row.Groups["reset"].Value, row.Groups["zone"].Value, now)
                 : null;
-            windows.Add(new Window(id, used, resetsAt));
+            windows.Add(new Window(id, used, resetsAt, Window.KnownLength(id)));
         }
         return windows;
     }

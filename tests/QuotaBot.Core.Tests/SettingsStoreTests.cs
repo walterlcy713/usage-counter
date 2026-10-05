@@ -1,0 +1,204 @@
+using System.Text.Json.Nodes;
+using QuotaBot.Core.Settings;
+
+namespace QuotaBot.Core.Tests;
+
+public sealed class SettingsStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "quotabot-tests", Guid.NewGuid().ToString("N"));
+    private string SettingsPath => Path.Combine(_dir, "settings.json");
+
+    public SettingsStoreTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void Missing_file_gives_defaults_without_writing()
+    {
+        var s = new SettingsStore(SettingsPath).Load();
+
+        Assert.False(File.Exists(SettingsPath));
+        Assert.Equal(1, s.SchemaVersion);
+        Assert.Equal(View.Card, s.View);
+        Assert.Null(s.Placement.Monitor);
+        Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
+        Assert.Equal((24, 24), (s.Placement.OffsetX, s.Placement.OffsetY));
+        Assert.True(s.AlwaysOnTop);
+        Assert.False(s.ClickThrough);
+        Assert.Equal(85, s.Opacity);
+        Assert.Equal(Theme.System, s.Theme);
+        Assert.Equal("system", s.Language);
+        Assert.True(s.Providers.ClaudeCode.Visible);
+        Assert.True(s.Providers.ClaudeCode.Polling);
+        Assert.True(s.Providers.Codex.Visible);
+        Assert.Equal(1, s.Robot.Scale);
+        Assert.Equal(15, s.Robot.BubbleIntervalMinutes);
+        Assert.Equal(90, s.Alerts.ThresholdPercent);
+        Assert.True(s.Alerts.Toast);
+        Assert.False(s.Alerts.ResetToast);
+        Assert.True(s.Updates.AutoCheck);
+        Assert.Equal(15, s.Advanced.ClaudePollMinutes);
+        Assert.Null(s.Advanced.ClaudeConfigDir);
+        Assert.Null(s.Advanced.CodexHome);
+        Assert.Equal("info", s.Advanced.LogLevel);
+    }
+
+    [Fact]
+    public void Save_writes_camel_case_atomically_and_round_trips()
+    {
+        var store = new SettingsStore(SettingsPath);
+        var s = store.Load();
+        s.View = View.Robot;
+        s.Placement.Anchor = Anchor.BottomLeft;
+        s.Theme = Theme.Light;
+        s.Language = "zh-Hant";
+
+        store.Save(s);
+
+        Assert.False(File.Exists(SettingsPath + ".tmp"));
+        var json = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
+        Assert.Equal("robot", (string?)json["view"]);
+        Assert.Equal("bottomLeft", (string?)json["placement"]!["anchor"]);
+        Assert.Equal("light", (string?)json["theme"]);
+        Assert.Equal(15, (int?)json["advanced"]!["claudePollMinutes"]);
+        Assert.True(json["placement"]!.AsObject().ContainsKey("monitor"));
+
+        var back = store.Load();
+        Assert.Equal(View.Robot, back.View);
+        Assert.Equal(Anchor.BottomLeft, back.Placement.Anchor);
+        Assert.Equal("zh-Hant", back.Language);
+    }
+
+    [Fact]
+    public void Save_replaces_an_existing_file_and_a_stale_tmp()
+    {
+        File.WriteAllText(SettingsPath, "{}");
+        File.WriteAllText(SettingsPath + ".tmp", "garbage");
+        var store = new SettingsStore(SettingsPath);
+
+        store.Save(new AppSettings { Opacity = 50 });
+
+        Assert.Equal(50, store.Load().Opacity);
+        Assert.False(File.Exists(SettingsPath + ".tmp"));
+    }
+
+    [Fact]
+    public void Corrupt_file_moves_to_bad_and_gives_defaults()
+    {
+        File.WriteAllText(SettingsPath + ".bad", "older bad");
+        File.WriteAllText(SettingsPath, "{ \"view\": ");
+
+        var s = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(View.Card, s.View);
+        Assert.False(File.Exists(SettingsPath));
+        Assert.Equal("{ \"view\": ", File.ReadAllText(SettingsPath + ".bad"));
+    }
+
+    [Fact]
+    public void Unknown_keys_survive_at_every_level()
+    {
+        File.WriteAllText(SettingsPath, """
+            { "schemaVersion": 1, "view": "strip", "future": {"a": [1,2]},
+              "placement": {"anchor": "bottomRight", "snap": true},
+              "providers": {"claudeCode": {"visible": false, "x": 1}, "codex": {"visible": true, "y": "z"}, "gemini": {"visible": true}},
+              "robot": {"hat": "red"}, "alerts": {"sound": 1}, "updates": {"channel": "beta"}, "advanced": {"trace": true} }
+            """);
+        var store = new SettingsStore(SettingsPath);
+
+        var s = store.Load();
+        store.Save(s);
+
+        Assert.Equal(View.Strip, s.View);
+        Assert.False(s.Providers.ClaudeCode.Visible);
+        var json = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
+        Assert.Equal(2, (int?)json["future"]!["a"]![1]);
+        Assert.True((bool?)json["placement"]!["snap"]);
+        Assert.Equal(1, (int?)json["providers"]!["claudeCode"]!["x"]);
+        Assert.Equal("z", (string?)json["providers"]!["codex"]!["y"]);
+        Assert.True((bool?)json["providers"]!["gemini"]!["visible"]);
+        Assert.Equal("red", (string?)json["robot"]!["hat"]);
+        Assert.Equal(1, (int?)json["alerts"]!["sound"]);
+        Assert.Equal("beta", (string?)json["updates"]!["channel"]);
+        Assert.True((bool?)json["advanced"]!["trace"]);
+    }
+
+    [Theory]
+    [InlineData(93, 100)]
+    [InlineData(92, 85)]
+    [InlineData(60, 50)]
+    [InlineData(61, 70)]
+    [InlineData(0, 50)]
+    [InlineData(400, 100)]
+    public void Opacity_snaps_to_nearest_allowed(int stored, int expected)
+    {
+        File.WriteAllText(SettingsPath, $$"""{"opacity": {{stored}}}""");
+        Assert.Equal(expected, new SettingsStore(SettingsPath).Load().Opacity);
+    }
+
+    [Fact]
+    public void Normalize_replaces_values_outside_the_allowed_sets()
+    {
+        File.WriteAllText(SettingsPath, """
+            {"alerts": {"thresholdPercent": 85}, "robot": {"scale": 3, "bubbleIntervalMinutes": 20}, "advanced": {"claudePollMinutes": 2}}
+            """);
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(90, s.Alerts.ThresholdPercent);
+        Assert.Equal(1, s.Robot.Scale);
+        Assert.Equal(15, s.Robot.BubbleIntervalMinutes);
+        Assert.Equal(5, s.Advanced.ClaudePollMinutes);
+
+        File.WriteAllText(SettingsPath, """
+            {"alerts": {"thresholdPercent": 70}, "robot": {"scale": 2, "bubbleIntervalMinutes": 0}, "advanced": {"claudePollMinutes": 30}}
+            """);
+        s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(70, s.Alerts.ThresholdPercent);
+        Assert.Equal(2, s.Robot.Scale);
+        Assert.Equal(0, s.Robot.BubbleIntervalMinutes);
+        Assert.Equal(30, s.Advanced.ClaudePollMinutes);
+    }
+
+    [Fact]
+    public void Migration_steps_run_in_order_back_up_the_old_file_and_save()
+    {
+        const string original = """{"schemaVersion": 1, "view": "strip", "oldName": 70}""";
+        File.WriteAllText(SettingsPath, original);
+        var steps = new List<Func<JsonObject, JsonObject>>
+        {
+            o => { o["alerts"] = new JsonObject { ["thresholdPercent"] = o["oldName"]!.GetValue<int>() }; o.Remove("oldName"); return o; },
+            o => { o["view"] = "robot"; return o; },
+        };
+
+        var s = new SettingsStore(SettingsPath, currentSchemaVersion: 3, migrations: steps).Load();
+
+        Assert.Equal(3, s.SchemaVersion);
+        Assert.Equal(View.Robot, s.View);
+        Assert.Equal(70, s.Alerts.ThresholdPercent);
+        Assert.Equal(original, File.ReadAllText(Path.Combine(_dir, "settings.v1.json")));
+        var saved = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
+        Assert.Equal(3, (int?)saved["schemaVersion"]);
+        Assert.Null(saved["oldName"]);
+    }
+
+    [Fact]
+    public void Current_version_has_no_migration_and_no_backup()
+    {
+        Assert.Equal(1, SettingsStore.CurrentSchemaVersion);
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 1}""");
+        new SettingsStore(SettingsPath).Load();
+        Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+    }
+
+    [Fact]
+    public void App_paths_live_under_local_app_data()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaBot");
+        Assert.Equal(root, AppPaths.Root);
+        Assert.Equal(Path.Combine(root, "settings.json"), AppPaths.SettingsFile);
+        Assert.Equal(Path.Combine(root, "logs"), AppPaths.LogsDir);
+        Assert.Equal(Path.Combine(root, "claude-probe-cwd"), AppPaths.ClaudeProbeCwd);
+    }
+}

@@ -61,7 +61,7 @@ public static class ClaudeUsageCache
                 ? parsed
                 : null;
 
-            windows.Add(new Window(id, used.GetDouble(), resetsAt));
+            windows.Add(new Window(id, used.GetDouble(), resetsAt, Window.KnownLength(id)));
         }
 
         return new Snapshot(
