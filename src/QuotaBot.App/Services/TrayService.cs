@@ -17,12 +17,14 @@ public sealed class TrayService : IDisposable
     private readonly Func<bool> _isWidgetVisible;
     private readonly Action<bool> _setWidgetVisible;
     private readonly Action _exit;
+    private readonly UpdateService _updates;
     private readonly TaskbarIcon _icon;
 
-    public TrayService(SettingsService settings, StartupShortcut startup, Func<bool> isWidgetVisible,
+    public TrayService(SettingsService settings, StartupShortcut startup, UpdateService updates, Func<bool> isWidgetVisible,
         Action<bool> setWidgetVisible, Action exit)
     {
         _settings = settings;
+        _updates = updates;
         _startup = startup;
         _isWidgetVisible = isWidgetVisible;
         _setWidgetVisible = setWidgetVisible;
@@ -95,10 +97,40 @@ public sealed class TrayService : IDisposable
             Radio(loc["TraditionalChinese"], s.Language == "zh-Hant", () => _settings.Update(x => x.Language = "zh-Hant"))));
 
         menu.Items.Add(Check(loc["StartWithWindows"], _startup.IsEnabled, ToggleStartup));
-        menu.Items.Add(new MenuItem { Header = loc["CheckForUpdates"], IsEnabled = false });
+        if (_updates.IsConfigured)
+            menu.Items.Add(Item(loc["CheckForUpdates"], CheckForUpdates));
+        else
+            menu.Items.Add(new MenuItem { Header = loc["UpdatesNotConfigured"], IsEnabled = false });
+        if (_updates.State == UpdateState.ReadyToRestart)
+            menu.Items.Add(Item(loc.Format("RestartToUpdate", _updates.ReadyVersion ?? "?"), _updates.RestartToUpdate));
         menu.Items.Add(Item(loc["Exit"], _exit));
 
         _icon.ContextMenu = menu;
+    }
+
+    /// <summary>"Check for updates": checks now, then reports the result in a tray balloon.</summary>
+    private async void CheckForUpdates()
+    {
+        try
+        {
+            var state = await _updates.CheckNowAsync();
+            var loc = Loc.Instance;
+            var message = state switch
+            {
+                UpdateState.UpToDate => loc["UpdateUpToDate"],
+                UpdateState.ReadyToRestart => loc.Format("UpdateReady", _updates.ReadyVersion ?? "?"),
+                UpdateState.NotInstalled => loc["UpdateNotInstalled"],
+                UpdateState.NotConfigured => loc["UpdatesNotConfigured"],
+                _ => loc["UpdateFailed"],
+            };
+            _icon.ShowNotification("QuotaBot", message);
+            Log.Info($"update balloon: {message}");
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"update balloon failed: {e.GetType().Name}: {e.Message}");
+        }
+        Rebuild();
     }
 
     private void ToggleStartup(bool enable)

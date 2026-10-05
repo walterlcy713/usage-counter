@@ -82,6 +82,10 @@ public sealed class PlacementTests
     [InlineData(1, 1.25, 76.8)]
     [InlineData(1, 1.5, 64)]
     [InlineData(2, 1.5, 128)]
+    [InlineData(1, 2.0, 48)]
+    [InlineData(2, 2.0, 96)]
+    [InlineData(2, 1.25, 153.6)]
+    [InlineData(2, 1.0, 192)]
     public void Robot_is_sized_in_device_pixels(int scale, double dpi, double expectedDip) =>
         Assert.Equal(expectedDip, Placement.RobotDip(scale, dpi), 6);
 }
