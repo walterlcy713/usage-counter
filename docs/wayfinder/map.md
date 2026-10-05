@@ -35,8 +35,6 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 
 ## Not yet specified
 
-- **Bubble copy**: idle chatter and event lines, in English and Traditional Chinese, and the Robot's voice.
-- **Settings file**: schema, location, migration across updates, and what is settable only in the file versus in the tray.
 - **Toast / transparency spike**: confirm plain WinRT toasts and the transparent-window render cost on real hardware before the build commits. Possibly a task ticket once the Strip/Card and Robot prototypes exist.
 - **Post-v1 code signing**: SignPath Foundation (free, but the publisher shown is "SignPath Foundation" and it needs a CI build) versus alternatives. Revisit once v1 has shipped; the terms are in "Is shipping v1 unsigned still acceptable?".
 - **Spec assembly**: the final step that rolls every resolved ticket into the hand-off spec document.
