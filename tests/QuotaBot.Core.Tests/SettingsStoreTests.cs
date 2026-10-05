@@ -262,4 +262,63 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(expectedLanguage, s.Language);
         Assert.Equal(expectedLogLevel, s.Advanced.LogLevel);
     }
+
+    [Fact]
+    public void Load_of_corrupt_file_reports_the_issue()
+    {
+        File.WriteAllText(SettingsPath, "{ not json");
+        var store = new SettingsStore(SettingsPath);
+
+        store.Load();
+
+        Assert.NotNull(store.LastLoadIssue);
+        Assert.Contains(".bad", store.LastLoadIssue);
+    }
+
+    [Fact]
+    public void Load_of_good_file_has_no_issue()
+    {
+        File.WriteAllText(SettingsPath, """{"opacity": 70}""");
+        var store = new SettingsStore(SettingsPath);
+        Assert.Equal(70, store.Load().Opacity);
+        Assert.Null(store.LastLoadIssue);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"opacity\": ")]
+    [InlineData("{\n  // comment\n  \"opacity\": 70\n}")]
+    public void TryRead_rejects_bad_content_without_touching_files(string content)
+    {
+        File.WriteAllText(SettingsPath, content);
+
+        var ok = new SettingsStore(SettingsPath).TryRead(out _, out var error);
+
+        Assert.False(ok);
+        Assert.NotNull(error);
+        Assert.False(File.Exists(SettingsPath + ".bad"));
+        Assert.Equal(content, File.ReadAllText(SettingsPath));
+    }
+
+    [Fact]
+    public void TryRead_normalises_good_content()
+    {
+        File.WriteAllText(SettingsPath, """{"opacity": 72}""");
+
+        Assert.True(new SettingsStore(SettingsPath).TryRead(out var s, out var error));
+        Assert.Null(error);
+        Assert.Equal(70, s.Opacity);
+    }
+
+    [Fact]
+    public void TryRead_does_not_write_migrations()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 1, "opacity": 50}""");
+        var store = new SettingsStore(SettingsPath, 2, [root => root]);
+
+        Assert.True(store.TryRead(out var s, out _));
+        Assert.Equal(2, s.SchemaVersion);
+        Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+        Assert.Contains("\"schemaVersion\": 1", File.ReadAllText(SettingsPath));
+    }
 }
