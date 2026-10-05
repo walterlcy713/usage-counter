@@ -176,6 +176,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 
 - **Character**: Mecha 96. Sprites are 96 × 96, loaded from `assets/robot/<animation>.png` strips plus `robot.json`.
   - Displayed at **1×** (default) or **2×**, scaled by whole device pixels with nearest-neighbour sampling.
+  - The image is sized in device pixels: 96 or 192 device px, converted to DIPs using the monitor DPI. Then 1.5× display scaling never produces a fractional sprite scale (M0 finding, `docs/spikes/m0.md`).
 - **v1 art**: the code-drawn placeholder (character D in `prototype/robot`), exported once to PNG strips (M4).
 - **Animation runtime** (8 fps):
   - Priority: running one-shot > `talk` (while a Bubble is visible) > Mood loop (`idle_chill`, `idle_sweat`, `idle_panic` or `sleep`).
@@ -193,6 +194,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 - On `AlertCrossed` (default threshold 90%; the tray offers 70, 80, 90 or 95): show a toast if `alerts.toast` is on, and play the Robot `alert` animation if the Robot View is showing.
 - On `Reset`: show a toast only if `alerts.resetToast` is on (off by default). Play `celebrate` if the Robot is showing.
 - Toasts use Velopack's AUMID, `velopack.QuotaBot`. Never set a custom AUMID.
+- Use plain `Windows.UI.Notifications`. The App targets `net10.0-windows10.0.19041.0`, calls `SetCurrentProcessExplicitAppUserModelID("velopack.QuotaBot")` at startup, never reads `ToastNotifier.Setting` (it throws until the shell indexes a new shortcut), and treats toast failures as logged and non-fatal. A dev build run without an install may fail its first toast (M0 finding, `docs/spikes/m0.md`).
 
 ### 4.5 Tray menu
 

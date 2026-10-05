@@ -10,8 +10,8 @@ Source of truth for product behaviour: [`docs/spec.md`](../docs/spec.md), plus `
 
 ## Acceptance criteria
 
-- [ ] `dotnet build QuotaBot.slnx -c Release` succeeds with 0 warnings and 0 errors.
-- [ ] `dotnet test QuotaBot.slnx -c Release` passes. The tests cover:
+- [x] `dotnet build QuotaBot.slnx -c Release` succeeds with 0 warnings and 0 errors.
+- [x] `dotnet test QuotaBot.slnx -c Release` passes. The tests cover:
   - Codex slot swap (7-day in `primary`, `secondary` null);
   - `limit_id` filter (`null` and `"codex"` accepted, anything else skipped);
   - `rate_limits: null` events skipped;
@@ -25,24 +25,24 @@ Source of truth for product behaviour: [`docs/spec.md`](../docs/spec.md), plus `
   - events (`UsageStep` per 10% per Window, `AlertCrossed`, `Reset`, `Connected`, `LoggedOut`), deduplicated and re-armed after Reset;
   - settings defaults, atomic save, `.bad` on corrupt file, unknown keys preserved, `schemaVersion` migration hook;
   - the former Probe `--selftest` cases (`/usage` text parser, child-environment sanitising).
-- [ ] `dotnet run --project tools/QuotaBot.Probe -c Release -- --codex-once` prints one JSON line with the latest Codex Snapshot from the real `%USERPROFILE%\.codex`. It must equal the result of `node tools/codex-latest.mjs`, a small independent reference script added by the Core task that scans all rollouts for the greatest-timestamp qualifying `token_count`, on `observedAt` and each Window's `usedPercent` and `resetsAt`.
-- [ ] `node tools/robot-export/export.mjs` writes these 14 files:
+- [x] `dotnet run --project tools/QuotaBot.Probe -c Release -- --codex-once` prints one JSON line with the latest Codex Snapshot from the real `%USERPROFILE%\.codex`. It must equal the result of `node tools/codex-latest.mjs`, a small independent reference script added by the Core task that scans all rollouts for the greatest-timestamp qualifying `token_count`, on `observedAt` and each Window's `usedPercent` and `resetsAt`.
+- [x] `node tools/robot-export/export.mjs` writes these 14 files:
   - the 9 base strips `assets/robot/{idle_chill,idle_sweat,idle_panic,sleep,hover,click,talk,celebrate,alert}.png`, rendered in the chill Mood except the three idles and `sleep`;
   - the 4 Mood variants `assets/robot/{hover,talk}@{idle_sweat,idle_panic}.png`;
   - `assets/robot/robot.json`, whose values match `docs/robot-art-brief.md` §1.
-- [ ] `node --test tools/robot-export/` passes. It asserts:
+- [x] `node --test tools/robot-export/` passes. It asserts:
   - PNG dimensions are 96 × (96·frames);
   - RGBA colour type;
   - transparent corner pixels;
   - frame 1 of `idle_chill` has opaque pixels at the visor centre (48, 36);
   - frame 4 of `hover` differs from frame 1;
   - the manifest's frame counts match the strip widths.
-- [ ] `docs/spikes/m0.md` exists and records:
+- [x] `docs/spikes/m0.md` exists and records:
   - (a) whether a plain WinRT toast was delivered, evidenced by `ToastNotificationManager.History` count > 0 for the AUMID, plus the shortcut and AUMID setup used and its cleanup;
   - (b) average CPU % over 60 s for the transparent 96→192 px 8 fps window, plus its working set;
   - (c) the click-through toggle implementation (`WS_EX_TRANSPARENT` and `GetAsyncKeyState` polling), with a unit-level check of the style-bit toggling;
   - a recommendation for each.
-- [ ] No spike project is referenced from `QuotaBot.slnx`, and every temporary Start-menu shortcut the spikes create is removed.
+- [x] No spike project is referenced from `QuotaBot.slnx`, and every temporary Start-menu shortcut the spikes create is removed.
 
 ## Surroundings survey
 

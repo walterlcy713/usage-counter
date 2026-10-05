@@ -8,7 +8,7 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
 |---|---|---|---|---|
 | core | detritus-coder (Backend) | `src/QuotaBot.Core/**`, `tests/QuotaBot.Core.Tests/**`, `tools/QuotaBot.Probe/**`, `tools/codex-latest.mjs`, `QuotaBot.slnx` | `tests/QuotaBot.Core.Tests` (xunit) | done (4b5701a, merged 4912551) |
 | robot-export | detritus-coder (Backend/tooling) | `tools/robot-export/**`, `assets/robot/**` | `tools/robot-export/export.test.mjs` | done (dc76cae, merged a5cd4c6) |
-| m0-spikes | detritus-coder (Fullstack/Windows) | `spikes/**`, `docs/spikes/m0.md` | `spikes/widget --selftest` and `spikes/toast` history check | in_progress |
+| m0-spikes | detritus-coder (Fullstack/Windows) | `spikes/**`, `docs/spikes/m0.md` | `spikes/widget --selftest` and `spikes/toast` history check | done (2a2aa54, merged ce29c42) |
 
 ## Tick log
 
@@ -16,12 +16,17 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
 
 - 2026-10-05: robot-export came back green: 6/6 tests and 14 files. Merged into `feat/v1-foundations` (a5cd4c6). The tests re-ran green on the integration branch, and I visually checked `hover@idle_panic.png`.
 - 2026-10-05: core came back green: 51/51 tests, 0 warnings. Merged into `feat/v1-foundations` (4912551) and re-ran the full acceptance on the integration branch: build has 0 warnings and 0 errors; tests 51/51; Probe `--codex-once` is byte-identical to `node tools/codex-latest.mjs` (five_hour 16%, seven_day 12%); robot-export 6/6.
+- 2026-10-05: m0-spikes came back:
+  - plain WinRT toast delivered (history count 1);
+  - CPU at 8 fps is about 0.2–0.5% of one core, with a ~100 MB working set;
+  - click-through `--selftest` PASS.
+  Merged (ce29c42); slnx grep is empty; build has 0 warnings; tests 51/51. Folded the M0 findings into spec §4.3 (size the Robot in device pixels) and §4.4 (process AUMID, no `Setting` read, non-fatal toast failures). All contract acceptance items are ticked from this evidence.
 
 ## State
 
-- In flight: m0-spikes.
-- Integration: `feat/v1-foundations` has robot-export and core merged, and both are green.
-- Next move: wait for coders; then integrate sequentially in the order core → robot-export → m0-spikes, running the full acceptance after each merge.
+- In flight: none.
+- Integration: all 3 tasks are merged into `feat/v1-foundations`, and the full acceptance is green.
+- Next move: `/gh-self-review` convergence on `main..feat/v1-foundations`, then deliver the branch.
 - Blockers and feature-splits: no Git remote, so a PR is not possible (capability). Rounds r2 (app) and r3 (robot runtime, alerts, ship) are later contracts.
 
 ## Decisions made autonomously
@@ -60,3 +65,8 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - **Why**: each one is consistent with spec §3, and none changes behaviour the spec states.
   - **Evidence**: the coder's report; `docs/spec.md` §3.1 and §3.3.
   - **Alternatives rejected**: none needed a re-spawn.
+- **What**: applied the spike's proposed spec edits to §4.3 and §4.4.
+  - **Why**: these are measured platform facts that the r2/r3 contracts must build on.
+  - **Evidence**: `docs/spikes/m0.md` (toast runs 1–4; DPI 1.5×).
+  - **Alternatives rejected**: leaving the spec stale until r2 (r2's coders would rediscover the issue).
+- **Incident (info)**: the toast spike left a per-user notification-settings registry entry for the AUMID `QuotaBot.Spike`. It is harmless, outside the repo, and was not removed by the spike because of its boundary. Reported to Walter.
