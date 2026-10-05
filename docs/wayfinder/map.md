@@ -30,6 +30,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [Should old Snapshots be marked Stale after all?](tickets/011-stale-revisited.md): No greying. Card shows Snapshot age, and Codex rows older than 60 minutes get a ⏳ marker for unseen use on other devices.
 - [Does v1 need the statusLine hook at all?](tickets/016-hook-in-v1.md): No. Claude usage polling is the primary Claude source, on by default. The hook moves to v2.
 - [Is shipping v1 unsigned still acceptable?](tickets/012-signing-revisited.md): Yes. v1 ships unsigned, and the README covers SmartScreen and Smart App Control. Post-v1 signing is deferred.
+- [What should Strip and Card look like?](tickets/010-strip-card-look.md): Rings. Strip is one small ring pill per Provider; Card is one ring per Window with label and Reset countdown. Colours are green, amber and red at 50% and 80%.
 
 ## Not yet specified
 
