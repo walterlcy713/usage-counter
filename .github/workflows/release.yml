@@ -30,10 +30,22 @@ jobs:
           TAG="${{ github.ref_name }}"
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
+      - name: Check for previous release
+        id: prev
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "$(gh release list --repo ${{ github.repository }} --limit 1)" ]; then
+            echo "has_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Fetches the previous release so vpk can build a delta package.
-      # Fails on the very first release (nothing to download yet).
+      # Skipped on the very first release (nothing to download yet).
       - name: Download previous release
-        continue-on-error: true
+        if: steps.prev.outputs.has_release == 'true'
         run: dotnet vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
 
       - name: Pack
