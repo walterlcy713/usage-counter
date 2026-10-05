@@ -75,6 +75,9 @@ public sealed record ProviderVm(
     /// <summary>Strip line 1; empty for a notice-only block.</summary>
     public string StripPercentText => Strip?.PercentText ?? "";
 
+    /// <summary>The space between "NN%" and the name; empty for a notice-only block so the name lines up.</summary>
+    public string StripGap => Strip is null ? "" : " ";
+
     /// <summary>Strip line 2: time to Reset, or "/login" for a notice-only block.</summary>
     public string StripLine2 => Strip?.ResetText ?? "/login";
 

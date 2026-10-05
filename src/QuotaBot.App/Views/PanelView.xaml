@@ -30,11 +30,8 @@
                                          Visibility="{Binding HasStrip, Converter={StaticResource BoolToVisibility}}"
                                          Percent="{Binding Strip.Percent}" RingBrush="{Binding Strip.Brush}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock>
-                                    <Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" />
-                                    <Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}"
-                                         Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" />
-                                </TextBlock>
+                                <!-- Runs touch on purpose: XAML whitespace between them would add a space; StripGap supplies it only when "NN%" is shown. -->
+                                <TextBlock><Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" /><Run Text="{Binding StripGap, Mode=OneWay}" /><Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /></TextBlock>
                                 <TextBlock FontSize="10.5" Text="{Binding StripLine2}"
                                            Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                             </StackPanel>

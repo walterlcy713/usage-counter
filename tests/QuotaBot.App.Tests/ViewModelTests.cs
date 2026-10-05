@@ -88,6 +88,8 @@ public sealed class ViewModelTests
         Assert.Equal("", claude.AgeText);
         Assert.Equal("/login", claude.StripLine2);
         Assert.Equal("", claude.StripPercentText);
+        Assert.Equal("", claude.StripGap);
+        Assert.Equal(" ", vms[1].StripGap);
         Assert.True(vms[1].HasStrip);
         Assert.Equal("10%", vms[1].StripPercentText);
     }
