@@ -70,15 +70,44 @@ public sealed record ProviderVm(
         return shown;
     }
 
-    public static IReadOnlyList<ProviderVm> Build(Loc loc, IReadOnlyList<ProviderView> views, DateTimeOffset now) =>
-        views.Select(view => new ProviderVm(
-            loc[view.Provider == Provider.ClaudeCode ? "ProviderClaude" : "ProviderCodex"],
-            view.ShowStaleMarker,
-            loc["StaleTip"],
-            Format.Age(loc, now - view.ObservedAt),
-            view.LoggedOut,
-            loc["LoggedOutNotice"],
-            view.StripWindow is { } strip ? RingVm.From(strip, Format.WindowLabel(loc, strip), Format.StripReset(loc, strip, now)) : null,
-            view.Windows.Select(w => RingVm.From(w, Format.WindowLabel(loc, w), Format.CardReset(loc, w, now))).ToList()))
-        .ToList();
+    public bool HasStrip => Strip is not null;
+
+    /// <summary>Strip line 1; empty for a notice-only block.</summary>
+    public string StripPercentText => Strip?.PercentText ?? "";
+
+    /// <summary>Strip line 2: time to Reset, or "/login" for a notice-only block.</summary>
+    public string StripLine2 => Strip?.ResetText ?? "/login";
+
+    /// <param name="noticeOnly">
+    /// Providers that are Connected but logged out with no Snapshot yet: they get a header-and-notice
+    /// block with no rings. Ignored for a Provider that has a view.
+    /// </param>
+    public static IReadOnlyList<ProviderVm> Build(Loc loc, IReadOnlyList<ProviderView> views, DateTimeOffset now,
+        IReadOnlyList<Provider>? noticeOnly = null)
+    {
+        var byProvider = views.ToDictionary(v => v.Provider);
+        var order = new[] { Provider.ClaudeCode, Provider.Codex };
+        var result = new List<ProviderVm>();
+        foreach (var provider in order)
+        {
+            if (byProvider.TryGetValue(provider, out var view))
+                result.Add(FromView(loc, view, now));
+            else if (noticeOnly?.Contains(provider) == true)
+                result.Add(new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", true, loc["LoggedOutNotice"], null, []));
+        }
+        return result;
+    }
+
+    private static string NameOf(Loc loc, Provider provider) =>
+        loc[provider == Provider.ClaudeCode ? "ProviderClaude" : "ProviderCodex"];
+
+    private static ProviderVm FromView(Loc loc, ProviderView view, DateTimeOffset now) => new(
+        NameOf(loc, view.Provider),
+        view.ShowStaleMarker,
+        loc["StaleTip"],
+        Format.Age(loc, now - view.ObservedAt),
+        view.LoggedOut,
+        loc["LoggedOutNotice"],
+        view.StripWindow is { } strip ? RingVm.From(strip, Format.WindowLabel(loc, strip), Format.StripReset(loc, strip, now)) : null,
+        view.Windows.Select(w => RingVm.From(w, Format.WindowLabel(loc, w), Format.CardReset(loc, w, now))).ToList());
 }

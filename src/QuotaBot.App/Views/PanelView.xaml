@@ -26,15 +26,16 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal" Margin="6,0">
-                            <c:UsageRing Diameter="22" Stroke="4" VerticalAlignment="Center"
+                            <c:UsageRing Diameter="22" Stroke="4" VerticalAlignment="Center" Margin="0,0,6,0"
+                                         Visibility="{Binding HasStrip, Converter={StaticResource BoolToVisibility}}"
                                          Percent="{Binding Strip.Percent}" RingBrush="{Binding Strip.Brush}" />
-                            <StackPanel Margin="6,0,0,0" VerticalAlignment="Center">
+                            <StackPanel VerticalAlignment="Center">
                                 <TextBlock>
-                                    <Run FontWeight="Bold" Text="{Binding Strip.PercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" />
+                                    <Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" />
                                     <Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}"
                                          Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" />
                                 </TextBlock>
-                                <TextBlock FontSize="10.5" Text="{Binding Strip.ResetText}"
+                                <TextBlock FontSize="10.5" Text="{Binding StripLine2}"
                                            Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                             </StackPanel>
                         </StackPanel>
@@ -73,7 +74,7 @@
                                                 <TextBlock FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Text="{Binding PercentText}" />
                                             </Grid>
-                                            <TextBlock FontSize="10.5" Margin="0,2,0,0" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                            <TextBlock FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap" TextAlignment="Center"
                                                        Text="{Binding Label}" />
                                             <TextBlock FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding ResetText}"
                                                        Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />

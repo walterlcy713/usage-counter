@@ -1,20 +1,39 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using Microsoft.Win32;
 
 namespace QuotaBot.App.Services;
 
 /// <summary>
 /// "Start with Windows": a <c>QuotaBot.lnk</c> in the Startup folder. Its existence is the state
-/// (<c>docs/settings.md</c>), so nothing is stored in the settings file.
+/// (<c>docs/settings.md</c>), so nothing is stored in the settings file. Task Manager can disable
+/// a Startup-folder item without deleting it; that marker (an odd first byte under
+/// <c>StartupApproved\StartupFolder</c>) also reads as off, and <see cref="Enable"/> clears it.
 /// </summary>
-public sealed class StartupShortcut(string startupFolder, string targetExe)
+/// <param name="approvedKeyPath">HKCU subkey holding the Task Manager markers; injectable for tests.</param>
+public sealed class StartupShortcut(string startupFolder, string targetExe, string approvedKeyPath = StartupShortcut.ApprovedKeyPath)
 {
-    private string LinkPath => Path.Combine(startupFolder, "QuotaBot.lnk");
+    public const string ApprovedKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
+    private const string LinkName = "QuotaBot.lnk";
+    private static readonly byte[] EnabledMarker = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    public bool IsEnabled => File.Exists(LinkPath);
+    private string LinkPath => Path.Combine(startupFolder, LinkName);
+
+    public bool IsEnabled => File.Exists(LinkPath) && !DisabledInTaskManager();
+
+    private bool DisabledInTaskManager()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(approvedKeyPath);
+        return key?.GetValue(LinkName) is byte[] { Length: > 0 } value && (value[0] & 1) == 1;
+    }
 
     public void Enable()
     {
+        if (DisabledInTaskManager())
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(approvedKeyPath, writable: true);
+            key?.SetValue(LinkName, EnabledMarker, RegistryValueKind.Binary);
+        }
         Directory.CreateDirectory(startupFolder);
         var link = (IShellLinkW)new CShellLink();
         try

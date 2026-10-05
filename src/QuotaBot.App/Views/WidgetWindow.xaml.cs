@@ -90,6 +90,10 @@ public partial class WidgetWindow : Window
         var windowDip = Placement.ToDip(MonitorInfo.WindowRectPx(_hwnd), monitor.DpiScale);
         var workDip = Placement.ToDip(monitor.WorkAreaPx, monitor.DpiScale);
         var (anchor, x, y) = Placement.FromWindowRect(windowDip, workDip);
+        var current = _settings.Current.Placement;
+        var sameMonitor = current.Monitor == monitor.DeviceName || (current.Monitor is null && monitor.IsPrimary);
+        if (sameMonitor && current.Anchor == anchor && current.OffsetX == x && current.OffsetY == y)
+            return; // a plain click, not a move
         Log.Info($"widget moved: monitor={monitor.DeviceName} anchor={anchor} offset={x},{y}");
         _settings.Update(s =>
         {

@@ -6,8 +6,9 @@ using System.Resources;
 namespace QuotaBot.App.Localization;
 
 /// <summary>
-/// String lookup over <c>Strings.resx</c> (en) and <c>Strings.zh-Hant.resx</c>. XAML binds to
-/// <c>Loc.Instance[Key]</c>; <see cref="SetLanguage"/> raises <c>Item[]</c> so the UI relabels live.
+/// String lookup over <c>Strings.resx</c> (en) and <c>Strings.zh-Hant.resx</c>. Live switching works by
+/// rebuilding text from code: after <see cref="SetLanguage"/>, <c>App.Refresh</c> rebuilds the panel's
+/// view models and <c>TrayService.Rebuild</c> rebuilds the menu. <c>Item[]</c> is also raised for any binder.
 /// </summary>
 public sealed class Loc : INotifyPropertyChanged
 {
@@ -20,11 +21,6 @@ public sealed class Loc : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>The resolved language: <c>en</c> or <c>zh-Hant</c>.</summary>
-    public string Language { get; private set; } = "en";
-
-    public CultureInfo Culture => _culture;
-
     public string this[string key] => Resources.GetString(key, _culture) ?? key;
 
     public string Format(string key, params object[] args) =>
@@ -33,10 +29,8 @@ public sealed class Loc : INotifyPropertyChanged
     public void SetLanguage(string setting)
     {
         var language = Resolve(setting, CultureInfo.CurrentUICulture);
-        Language = language;
         _culture = language == "zh-Hant" ? new CultureInfo("zh-Hant") : CultureInfo.InvariantCulture;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
     }
 
     /// <summary><c>system</c> picks zh-Hant for any Chinese UI culture, else English.</summary>

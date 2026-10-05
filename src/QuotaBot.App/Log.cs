@@ -10,7 +10,7 @@ public static class Log
 
     public static bool DebugEnabled { get; set; }
 
-    public static string? Directory => _dir;
+    public static bool IsInitialized => _dir is not null;
 
     public static void Init(string dir)
     {
