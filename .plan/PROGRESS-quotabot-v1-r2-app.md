@@ -22,12 +22,13 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
 - 2026-10-05: self-review pass 1 (Opus fallback) returned `changes` with 7 blockers. Looped back:
   - to app: startup zombie; destructive reload to `.bad`; Connected per spec §3.2; logout→/login race; Sonnet label truncation; dead members; plus the non-blockers and the Task-Manager startup drift.
   - to hygiene: README accuracy.
+- 2026-10-05: the loop-back fixes are merged: hygiene fc7391d (35189bb); app 53aa13f and edfd7fc (c3e94dc). Re-ran the acceptance: 0 warnings; Core 77/77, App 86/86; 56 snapshots; clean smoke; 0 UNHANDLED. No leftover processes.
 
 ## State
 
 - In flight: none.
 - Integration: `feat/v1-app` has both tasks merged, and the acceptance is green.
-- Next move: integrate the loop-back fixes; review pass 2; merge into `master`; then r3.
+- Next move: review pass 2 (same reviewer); merge into `master`; then r3.
 - Blockers and feature-splits: no remote (capability). r3 is the next contract.
 
 ## Decisions made autonomously
@@ -65,3 +66,10 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - **Why**: it depends on Velopack's shortcut naming and target.
   - **Evidence**: review pass 1, separate-issue item 3.
   - **Alternatives rejected**: guessing now.
+- **What**: accepted the app coder's loop-back decisions:
+  - smoke runs use a private `Software\QuotaBotSmoke\StartupApproved` key;
+  - SentToModel stays sticky for the session;
+  - Claude Snapshots are applied only while Claude is Connected.
+  - **Why**: consistent with spec §3.2 and the safety rules.
+  - **Evidence**: the coder's report.
+  - **Alternatives rejected**: none.
