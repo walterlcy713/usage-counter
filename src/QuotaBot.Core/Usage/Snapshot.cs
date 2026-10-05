@@ -17,7 +17,13 @@ public enum SnapshotSource
 
 /// <param name="Id">Stable key, e.g. <c>five_hour</c>, <c>seven_day</c>, <c>seven_day_sonnet</c>.</param>
 /// <param name="UsedPercent">0–100 (may exceed 100 for spend limits).</param>
-public sealed record Window(string Id, double UsedPercent, DateTimeOffset? ResetsAt);
+/// <param name="LengthMinutes">Window length, e.g. 300 or 10080; null when unknown.</param>
+public sealed record Window(string Id, double UsedPercent, DateTimeOffset? ResetsAt, int? LengthMinutes = null)
+{
+    /// <summary>Length of the well-known Claude Window ids: <c>five_hour</c> 300, <c>seven_day*</c> 10080.</summary>
+    public static int? KnownLength(string id) =>
+        id == "five_hour" ? 300 : id == "seven_day" || id.StartsWith("seven_day_", StringComparison.Ordinal) ? 10080 : null;
+}
 
 public sealed record Snapshot(
     Provider Provider,
