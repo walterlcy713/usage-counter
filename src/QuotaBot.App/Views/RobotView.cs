@@ -5,14 +5,14 @@ using System.Windows.Media;
 namespace QuotaBot.App.Views;
 
 /// <summary>
-/// The Robot View: a fixed area (width max(Robot, 240) DIP, a 64 DIP Bubble band plus the Robot) so the
+/// The Robot View: a fixed area (width max(Robot, 280) DIP, a 104 DIP Bubble band plus the Robot) so the
 /// window never resizes when a Bubble appears. The root is transparent, so empty pixels take no clicks.
 /// </summary>
 public sealed class RobotView : UserControl
 {
-    public const double BubbleBand = 64;
-    public const double MinViewWidth = 240;
-    public const double BubbleMaxWidth = 220;
+    public const double BubbleBand = 104;
+    public const double MinViewWidth = 280;
+    public const double BubbleMaxWidth = 260;
 
     private static readonly Brush BubbleFill = Frozen(Color.FromRgb(0xFF, 0xFD, 0xF5));
     private static readonly Brush BubbleStroke = Frozen(Color.FromRgb(0x22, 0x22, 0x22));
@@ -94,6 +94,9 @@ public sealed class RobotView : UserControl
     }
 
     public bool IsPointerOverRobot => _image.IsMouseOver;
+
+    /// <summary>The balloon plus tail, anchored to the bottom of the Bubble band (for layout tests).</summary>
+    internal FrameworkElement BubbleElement => _bubble;
 
     public event Action<bool>? RobotHoverChanged;
 

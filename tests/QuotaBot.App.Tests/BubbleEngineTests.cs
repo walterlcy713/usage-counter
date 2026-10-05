@@ -114,12 +114,12 @@ public sealed class BubbleEngineTests
             new ResetOccurred(Provider.Codex, "five_hour"),
             new AlertCrossed(Provider.ClaudeCode, "five_hour", 90),
         ];
-        Assert.Equal("Heads up! Claude 5h passed 90%.", engine.ForEvents(all, views)!.Text);
-        Assert.Equal("Codex 5h reset — fresh quota! 🎉", engine.ForEvents(all[..3], views)!.Text);
-        Assert.Equal("Claude 5h just hit 90%.", engine.ForEvents(all[..2], views)!.Text);
-        Assert.Equal("Hi! I can see your Codex usage now.", engine.ForEvents(all[..1], views)!.Text);
-        Assert.Equal("Claude Code looks logged out — run /login.", engine.ForEvents([new LoggedOut(Provider.ClaudeCode)], views)!.Text);
-        Assert.Null(engine.ForEvents([], views));
+        Assert.Equal("Heads up! Claude 5h passed 90%.", engine.ForEvents(all, views, Both)!.Text);
+        Assert.Equal("Codex 5h reset — fresh quota! 🎉", engine.ForEvents(all[..3], views, Both)!.Text);
+        Assert.Equal("Claude 5h just hit 90%.", engine.ForEvents(all[..2], views, Both)!.Text);
+        Assert.Equal("Hi! I can see your Codex usage now.", engine.ForEvents(all[..1], views, Both)!.Text);
+        Assert.Equal("Claude Code looks logged out — run /login.", engine.ForEvents([new LoggedOut(Provider.ClaudeCode)], views, Both)!.Text);
+        Assert.Null(engine.ForEvents([], views, Both));
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public sealed class BubbleEngineTests
     {
         var views = Views((92, 30), (13, 4));
         var engine = Engine("zh-Hant");
-        Assert.Equal("注意！Claude 5小時 已超過 90%。", engine.ForEvents([new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], views)!.Text);
-        Assert.Equal("Codex 本週 剛到 20%。", engine.ForEvents([new UsageStep(Provider.Codex, "seven_day", 20)], views)!.Text);
-        Assert.Equal("Codex 5小時 已重置，額度回滿！🎉", engine.ForEvents([new ResetOccurred(Provider.Codex, "five_hour")], views)!.Text);
+        Assert.Equal("注意！Claude 5小時 已超過 90%。", engine.ForEvents([new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], views, Both)!.Text);
+        Assert.Equal("Codex 本週 剛到 20%。", engine.ForEvents([new UsageStep(Provider.Codex, "seven_day", 20)], views, Both)!.Text);
+        Assert.Equal("Codex 5小時 已重置，額度回滿！🎉", engine.ForEvents([new ResetOccurred(Provider.Codex, "five_hour")], views, Both)!.Text);
     }
 
     // ---------------- idle ----------------
@@ -143,7 +143,7 @@ public sealed class BubbleEngineTests
         var seen = new HashSet<string>();
         for (var i = 1; i <= 200; i++)
         {
-            var text = engine.Idle(Mood.Chill, views).Text;
+            var text = engine.Idle(Mood.Chill, views)!.Text;
             if (i % 3 == 0)
             {
                 Assert.StartsWith("This week:", text);
@@ -163,12 +163,12 @@ public sealed class BubbleEngineTests
         var views = Views((30, 40), (20, 55));
         engine.Idle(Mood.Chill, views);
         engine.Idle(Mood.Chill, views);
-        Assert.Equal("This week: Codex 55% used, resets Thu 7:30am.", engine.Idle(Mood.Chill, views).Text);
+        Assert.Equal("This week: Codex 55% used, resets Thu 7:30am.", engine.Idle(Mood.Chill, views)!.Text);
 
         var pace = Views((30, 75), (20, 55));
         engine.Idle(Mood.Chill, pace);
         engine.Idle(Mood.Chill, pace);
-        Assert.Equal("Weekly Claude is at 75% — pace yourself.", engine.Idle(Mood.Chill, pace).Text);
+        Assert.Equal("Weekly Claude is at 75% — pace yourself.", engine.Idle(Mood.Chill, pace)!.Text);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class BubbleEngineTests
         var views = Views((30, 40), (20, 10));
         engine.Idle(Mood.Chill, views);
         engine.Idle(Mood.Chill, views);
-        Assert.Equal("本週：Claude 已用 40%，週二 19:00 重置。", engine.Idle(Mood.Chill, views).Text);
+        Assert.Equal("本週：Claude 已用 40%，週二 19:00 重置。", engine.Idle(Mood.Chill, views)!.Text);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public sealed class BubbleEngineTests
             var set = new HashSet<string>();
             for (var i = 0; i < 300; i++)
             {
-                var text = engine.Idle(mood, views).Text;
+                var text = engine.Idle(mood, views)!.Text;
                 if (!text.StartsWith("This week", StringComparison.Ordinal) && !text.StartsWith("Weekly", StringComparison.Ordinal))
                     set.Add(text);
             }
@@ -211,7 +211,7 @@ public sealed class BubbleEngineTests
 
     [Fact]
     public void Sleep_idle_is_the_no_data_line() =>
-        Assert.Equal("Zzz… wake me when you use Claude or Codex.", Engine().Idle(Mood.Sleep, []).Text);
+        Assert.Equal("Zzz… wake me when you use Claude or Codex.", Engine().Idle(Mood.Sleep, [])!.Text);
 
     [Fact]
     public void Idle_follows_the_interval_and_off()
@@ -245,9 +245,123 @@ public sealed class BubbleEngineTests
     }
 
     [Fact]
-    public void Bubble_duration_depends_on_line_count()
+    public void Bubble_duration_depends_on_lines_and_length()
     {
         Assert.Equal(TimeSpan.FromSeconds(4), new Bubble(["a"]).Duration);
         Assert.Equal(TimeSpan.FromSeconds(6), new Bubble(["a", "b"]).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(4), new Bubble([new string('x', 42)]).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(6), new Bubble([new string('x', 43)]).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(4), new Bubble([new string('字', 22)], 22).Duration);
+        Assert.Equal(TimeSpan.FromSeconds(6), new Bubble([new string('字', 23)], 22).Duration);
+        // The engine applies the per-language limit.
+        var zh = Engine("zh-Hant").ForEvents([new LoggedOut(Provider.ClaudeCode)], [], Both)!;
+        Assert.Equal(TimeSpan.FromSeconds(6), zh.Duration); // "Claude Code 好像登出了，請執行 /login。" is 29 chars
+        var en = Engine().ForEvents([new LoggedOut(Provider.ClaudeCode)], [], Both)!;
+        Assert.Equal(TimeSpan.FromSeconds(4), en.Duration); // exactly 42 chars
+        Assert.Equal(TimeSpan.FromSeconds(4), Engine().ForEvents([new Connected(Provider.Codex)], [], Both)!.Duration);
+    }
+
+    private static readonly Provider[] Both = [Provider.ClaudeCode, Provider.Codex];
+
+    private static IReadOnlyList<ProviderView> Only(IReadOnlyList<ProviderView> views, params Provider[] shown) =>
+        views.Where(v => shown.Contains(v.Provider)).ToList();
+
+    // ---------------- B1: idle never replaces a visible Bubble ----------------
+
+    [Fact]
+    public void Idle_waits_for_a_visible_bubble_to_end()
+    {
+        var clock = new Clock();
+        var engine = Engine(clock: clock);
+        var views = Views((30, 10), null);
+        engine.Interval = TimeSpan.FromSeconds(3);
+        clock.Now += TimeSpan.FromSeconds(3);
+        var visibleUntil = clock.Now + TimeSpan.FromSeconds(4);
+
+        Assert.Null(engine.IdleIfDue(Mood.Chill, views, visibleUntil));
+        clock.Now += TimeSpan.FromSeconds(2);
+        Assert.Null(engine.IdleIfDue(Mood.Chill, views, visibleUntil));
+        clock.Now += TimeSpan.FromSeconds(2);
+        Assert.NotNull(engine.IdleIfDue(Mood.Chill, views, visibleUntil)); // the event Bubble has ended
+        Assert.Null(engine.IdleIfDue(Mood.Chill, views, null));
+    }
+
+    // ---------------- B3: one Provider set (shown) ----------------
+
+    [Fact]
+    public void Hidden_provider_does_not_drive_mood_or_chatter()
+    {
+        var all = Views((85, 10), (10, 5));
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now, SnapshotSource.ClaudeUsageCache, [new Window("five_hour", 85, Now.AddHours(1), 300)]), Now);
+        tracker.Apply(new Snapshot(Provider.Codex, Now, SnapshotSource.CodexRollout, [new Window("five_hour", 10, Now.AddHours(1), 300)]), Now);
+        Assert.Equal(Mood.Chill, tracker.Mood(Now, [Provider.Codex]));
+        Assert.Equal(Mood.Sleep, tracker.Mood(Now, []));
+
+        var shown = Only(all, Provider.Codex);
+        var engine = Engine();
+        string[] chill = ["All good — Codex 5h at 10%.", "Plenty of room. Go build something!", "Cruising along. I'll keep watch.", "Good pace. Stretch break?"];
+        Assert.Contains(engine.Idle(Mood.Chill, shown)!.Text, chill);
+        Assert.Equal("Zzz… wake me when you use Claude or Codex.", engine.Idle(Mood.Sleep, Only(all))!.Text);
+    }
+
+    [Fact]
+    public void Events_from_hidden_providers_make_no_bubble()
+    {
+        var all = Views((92, 10), (10, 5));
+        var engine = Engine();
+        UsageEvent alert = new AlertCrossed(Provider.ClaudeCode, "five_hour", 90);
+        Assert.Null(engine.ForEvents([alert], Only(all, Provider.Codex), [Provider.Codex]));
+        Assert.Equal("Hi! I can see your Codex usage now.",
+            engine.ForEvents([alert, new Connected(Provider.Codex)], Only(all, Provider.Codex), [Provider.Codex])!.Text);
+        Assert.Null(RobotAnimator.OneShotFor([alert], [Provider.Codex]));
+        Assert.Equal("alert", RobotAnimator.OneShotFor([alert], Both));
+    }
+
+    [Fact]
+    public void Idle_with_no_usable_driver_is_skipped()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.Codex, Now, SnapshotSource.CodexRollout, []), Now);
+        var views = tracker.Views(Now, [Provider.Codex]);
+        Assert.Null(Engine().Idle(Mood.Panic, views));
+    }
+
+    [Fact]
+    public void Unknown_window_ids_are_still_formatted_labels()
+    {
+        var engine = Engine();
+        Assert.Equal("Claude Week · Opus just hit 20%.", engine.ForEvents([new UsageStep(Provider.ClaudeCode, "seven_day_opus", 20)], [], Both)!.Text);
+        Assert.Equal("Claude 5h just hit 20%.", engine.ForEvents([new UsageStep(Provider.ClaudeCode, "five_hour", 20)], [], Both)!.Text);
+        Assert.DoesNotContain("weird_id", engine.ForEvents([new UsageStep(Provider.Codex, "weird_id", 20)], [], Both)!.Text);
+    }
+
+    // ---------------- non-blockers ----------------
+
+    [Fact]
+    public void Hover_without_reset_time_shows_plain_usage()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now, SnapshotSource.ClaudeUsageCache, [new Window("five_hour", 30, null, 300)]), Now);
+        var views = tracker.Views(Now, [Provider.ClaudeCode]);
+        Assert.Equal(["Claude 5h 30%"], Engine().Hover(views).Lines);
+        Assert.Equal(["Claude 5小時 30%"], Engine("zh-Hant").Hover(views).Lines);
+    }
+
+    [Fact]
+    public void Weekly_reminder_skips_reset_windows()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now, SnapshotSource.ClaudeUsageCache,
+        [
+            new Window("five_hour", 30, Now.AddHours(2), 300),
+            new Window("seven_day", 60, Now.AddMinutes(-1), 10080),
+        ]), Now);
+        var views = tracker.Views(Now, [Provider.ClaudeCode]);
+        var engine = Engine();
+        engine.Idle(Mood.Chill, views);
+        engine.Idle(Mood.Chill, views);
+        var third = engine.Idle(Mood.Chill, views)!.Text;
+        Assert.DoesNotContain("week", third, StringComparison.OrdinalIgnoreCase);
     }
 }

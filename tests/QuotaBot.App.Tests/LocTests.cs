@@ -26,7 +26,7 @@ public sealed class LocTests
             "BubbleSweat1", "BubbleSweat2", "BubbleSweat3", "BubbleSweatOther",
             "BubblePanic1", "BubblePanic2", "BubblePanicOther",
             "BubbleWeekly", "BubbleWeeklyPace",
-            "UpdatesNotConfigured", "UpdateUpToDate", "UpdateReady", "UpdateNotInstalled", "UpdateFailed", "RestartToUpdate",
+            "UpdatesNotConfigured", "UpdateUpToDate", "UpdateReady", "UpdateNotInstalled", "UpdateFailed", "RestartToUpdate", "UpdateChecking", "UpdateDownloading", "LabelWindow",
         ];
         var en = Loc.Keys(CultureInfo.InvariantCulture);
         var zh = Loc.Keys(new CultureInfo("zh-Hant"));

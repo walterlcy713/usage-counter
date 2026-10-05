@@ -61,6 +61,14 @@ public sealed class AlertServiceTests
         service.Handle([Alert]);
     }
 
+    [Fact]
+    public void Alerts_toast_for_any_connected_provider_even_if_hidden_in_the_widget()
+    {
+        var (service, toasts) = New(new AlertSettings());
+        service.Handle([new AlertCrossed(Provider.Codex, "seven_day", 90)]);
+        Assert.Single(toasts.Shown);
+    }
+
     private sealed class ThrowingSink : IToastSink
     {
         public bool Show(string body) => throw new InvalidOperationException("boom");

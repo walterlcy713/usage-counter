@@ -133,7 +133,7 @@ public partial class App : Application
 
         _bubbles = new BubbleEngine(Loc.Instance, () => DateTimeOffset.Now, new Random());
         _robot = new RobotController(_widget.Panel.Robot, RobotSprites.LoadDefault(), _bubbles,
-            () => _hub.Tracker.Mood(DateTimeOffset.Now, ConnectedProviders()), BubbleViews, () => DateTimeOffset.Now,
+            () => _hub.Tracker.Mood(DateTimeOffset.Now, ShownProviders()), BubbleViews, ShownProviders, () => DateTimeOffset.Now,
             verbose: _args.SmokeSeconds is not null);
         _widget.Clicked += _robot.OnClicked;
         _alerts = new AlertService(() => _settings.Current.Alerts, new ToastService(), e => _bubbles.EventLine(e, AllViews()));
@@ -149,7 +149,10 @@ public partial class App : Application
         var approvedKey = _args.SmokeSeconds is null ? StartupShortcut.ApprovedKeyPath : @"Software\QuotaBotSmoke\StartupApproved";
         var repoUrl = UpdateService.RepoUrl(typeof(App).Assembly);
         _updates = new UpdateService(repoUrl is null ? null : new VelopackUpdater(repoUrl),
-            () => _settings.Current.Updates.AutoCheck, (span, ct) => Task.Delay(span, ct));
+            () => _settings.Current.Updates.AutoCheck, (span, ct) => Task.Delay(span, ct))
+        {
+            BeforeRestart = () => DisposeServices("restart to update"),
+        };
         _updates.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.Rebuild());
         _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey), _updates,
             () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"));
@@ -181,6 +184,8 @@ public partial class App : Application
         _shuttingDown = true;
         try
         {
+            _robot?.Dispose();
+            _updates?.Dispose();
             _hub?.Dispose();
             _tray?.Dispose();
             _theme?.Dispose();
@@ -249,16 +254,12 @@ public partial class App : Application
         _bubbles.Interval = BubbleEngine.IntervalFrom(_settings.Current.Robot.BubbleIntervalMinutes, _args.BubbleEverySeconds);
     }
 
-    private IReadOnlyList<Provider> ConnectedProviders() =>
-        _hub is null ? [] : [.. new[] { Provider.ClaudeCode, Provider.Codex }.Where(_hub.IsConnected)];
+    /// <summary>The Providers shown in the widget (Connected and visible): the one set Mood and Bubbles use.</summary>
+    private IReadOnlyList<Provider> ShownProviders() =>
+        _hub is null || _settings is null ? [] : ProviderVm.Shown(_settings.Current, _hub.IsConnected);
 
-    /// <summary>The Connected, visible Providers' views: what the Bubble talks about.</summary>
-    private IReadOnlyList<ProviderView> BubbleViews()
-    {
-        if (_hub is null || _settings is null)
-            return [];
-        return _hub.Tracker.Views(DateTimeOffset.Now, ProviderVm.Shown(_settings.Current, _hub.IsConnected));
-    }
+    private IReadOnlyList<ProviderView> BubbleViews() =>
+        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, ShownProviders());
 
     private IReadOnlyList<ProviderView> AllViews() =>
         _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, [Provider.ClaudeCode, Provider.Codex]);
@@ -320,6 +321,13 @@ public partial class App : Application
     {
         if (_shuttingDown)
             return;
+        DisposeServices(reason);
+        Shutdown(0);
+    }
+
+    /// <summary>Stops timers and services and removes the tray icon; used by Exit, smoke and "Restart to update".</summary>
+    private void DisposeServices(string reason)
+    {
         Log.Info($"shutdown: {reason}");
         _shuttingDown = true;
         _robot?.Dispose();
@@ -329,7 +337,6 @@ public partial class App : Application
         _theme?.Dispose();
         _settings?.Dispose();
         _widget?.Close();
-        Shutdown(0);
     }
 
     protected override void OnExit(ExitEventArgs e)

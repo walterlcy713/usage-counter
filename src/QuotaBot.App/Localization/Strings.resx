@@ -84,4 +84,8 @@
   <data name="UpdateNotInstalled" xml:space="preserve"><value>Updates only work in the installed app.</value></data>
   <data name="UpdateFailed" xml:space="preserve"><value>Update check failed.</value></data>
   <data name="RestartToUpdate" xml:space="preserve"><value>Restart to update (v{0})</value></data>
+  <data name="BubbleHoverNoReset" xml:space="preserve"><value>{0} {1} {2}%</value></data>
+  <data name="LabelWindow" xml:space="preserve"><value>window</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Already checking for updates…</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Downloading the update…</value></data>
 </root>

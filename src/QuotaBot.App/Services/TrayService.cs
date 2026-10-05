@@ -115,14 +115,8 @@ public sealed class TrayService : IDisposable
         {
             var state = await _updates.CheckNowAsync();
             var loc = Loc.Instance;
-            var message = state switch
-            {
-                UpdateState.UpToDate => loc["UpdateUpToDate"],
-                UpdateState.ReadyToRestart => loc.Format("UpdateReady", _updates.ReadyVersion ?? "?"),
-                UpdateState.NotInstalled => loc["UpdateNotInstalled"],
-                UpdateState.NotConfigured => loc["UpdatesNotConfigured"],
-                _ => loc["UpdateFailed"],
-            };
+            var key = UpdateService.BalloonKey(state);
+            var message = state == UpdateState.ReadyToRestart ? loc.Format(key, _updates.ReadyVersion ?? "?") : loc[key];
             _icon.ShowNotification("QuotaBot", message);
             Log.Info($"update balloon: {message}");
         }
@@ -186,7 +180,7 @@ public sealed class TrayService : IDisposable
     /// </remarks>
     private static System.Drawing.Icon? TrayIcon()
     {
-        var frame = WidgetVm.LoadFrame(WidgetVm.RobotAsset("idle_chill"));
+        var frame = RobotSprites.LoadDefault().Get(new RobotFrame("idle_chill", null, 0));
         if (frame is null)
             return null;
         var visual = new DrawingVisual();

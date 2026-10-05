@@ -84,4 +84,8 @@
   <data name="UpdateNotInstalled" xml:space="preserve"><value>只有已安裝的版本才能更新。</value></data>
   <data name="UpdateFailed" xml:space="preserve"><value>檢查更新失敗。</value></data>
   <data name="RestartToUpdate" xml:space="preserve"><value>重新啟動以更新 (v{0})</value></data>
+  <data name="BubbleHoverNoReset" xml:space="preserve"><value>{0} {1} {2}%</value></data>
+  <data name="LabelWindow" xml:space="preserve"><value>時段</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>正在檢查更新…</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>正在下載更新…</value></data>
 </root>

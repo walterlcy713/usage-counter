@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using QuotaBot.App.Presentation;
 using QuotaBot.App.Views;
 using QuotaBot.Core.Tracking;
+using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App.Services;
 
@@ -21,6 +22,7 @@ public sealed class RobotController : IDisposable
     private readonly BubbleEngine _bubbles;
     private readonly Func<Mood> _mood;
     private readonly Func<IReadOnlyList<ProviderView>> _views;
+    private readonly Func<IReadOnlyCollection<Provider>> _shown;
     private readonly Func<DateTimeOffset> _clock;
     private readonly bool _verbose;
     private readonly DispatcherTimer _timer;
@@ -28,9 +30,10 @@ public sealed class RobotController : IDisposable
     private DateTimeOffset _nextStatusLog;
     private bool _active;
 
+    /// <param name="shown">The shown Providers (Connected and visible): the one set Mood, Bubbles and one-shots use.</param>
     /// <param name="verbose">Log the animator status every 5 s at INFO (smoke runs); otherwise at DEBUG.</param>
     public RobotController(RobotView view, RobotSprites sprites, BubbleEngine bubbles, Func<Mood> mood,
-        Func<IReadOnlyList<ProviderView>> views, Func<DateTimeOffset> clock, bool verbose)
+        Func<IReadOnlyList<ProviderView>> views, Func<IReadOnlyCollection<Provider>> shown, Func<DateTimeOffset> clock, bool verbose)
     {
         _view = view;
         _sprites = sprites;
@@ -38,6 +41,7 @@ public sealed class RobotController : IDisposable
         _bubbles = bubbles;
         _mood = mood;
         _views = views;
+        _shown = shown;
         _clock = clock;
         _verbose = verbose;
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = _animator.TickInterval };
@@ -46,8 +50,6 @@ public sealed class RobotController : IDisposable
         _animator.Mood = mood();
         _view.SetFrame(_sprites.Get(_animator.Current));
     }
-
-    public BubbleEngine Bubbles => _bubbles;
 
     /// <summary>Runs the timer only while the Robot View is current and the widget is visible.</summary>
     public void SetActive(bool active)
@@ -79,9 +81,10 @@ public sealed class RobotController : IDisposable
         _animator.Mood = _mood();
         if (!_active)
             return;
-        if (RobotAnimator.OneShotFor(events) is { } shot)
+        var shown = _shown();
+        if (RobotAnimator.OneShotFor(events, shown) is { } shot)
             _animator.Play(shot);
-        if (_bubbles.ForEvents(events, _views()) is { } bubble)
+        if (_bubbles.ForEvents(events, _views(), shown) is { } bubble)
             ShowBubble(bubble);
     }
 
@@ -104,7 +107,7 @@ public sealed class RobotController : IDisposable
         var now = _clock();
         if (_bubbleUntil is { } until && now >= until)
             HideBubble();
-        if (_bubbles.IdleIfDue(_mood(), _views()) is { } idle)
+        if (_bubbles.IdleIfDue(_mood(), _views(), _bubbleUntil) is { } idle)
             ShowBubble(idle);
 
         var frame = _animator.Tick();

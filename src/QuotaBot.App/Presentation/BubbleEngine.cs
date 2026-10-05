@@ -5,18 +5,22 @@ using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App.Presentation;
 
-/// <summary>One speech Bubble: up to a few lines, shown 4 s (6 s with two lines or more).</summary>
-public sealed record Bubble(IReadOnlyList<string> Lines)
+/// <summary>
+/// One speech Bubble, shown 4 s, or 6 s when it has more than one line or a line longer than
+/// <paramref name="LongLine"/> characters (42 in English, 22 in Chinese: the copy's one-line limits).
+/// </summary>
+public sealed record Bubble(IReadOnlyList<string> Lines, int LongLine = 42)
 {
     public string Text => string.Join("\n", Lines);
 
-    public TimeSpan Duration => TimeSpan.FromSeconds(Lines.Count >= 2 ? 6 : 4);
+    public TimeSpan Duration => TimeSpan.FromSeconds(Lines.Count > 1 || Lines.Any(l => l.Length > LongLine) ? 6 : 4);
 }
 
 /// <summary>
 /// Picks what the Robot says (<c>docs/bubble-copy.md</c>): the hover status summary, the most important
 /// event line, and idle chatter by Mood with a weekly reminder every third time. Pure: the clock and
-/// <see cref="Random"/> are injected. <paramref name="views"/> arguments are the Connected, visible Providers.
+/// <see cref="Random"/> are injected. <c>views</c> arguments are the shown Providers (Connected and visible),
+/// the same set the Mood comes from.
 /// </summary>
 public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random random)
 {
@@ -59,8 +63,8 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
                 continue;
             var name = Name(view.Provider);
             var label = Format.WindowLabel(loc, window);
-            lines.Add(window.IsReset || window.ResetsAt is null
-                ? loc.Format("BubbleHoverFresh", name, label)
+            lines.Add(window.IsReset ? loc.Format("BubbleHoverFresh", name, label)
+                : window.ResetsAt is null ? loc.Format("BubbleHoverNoReset", name, label, Pct(window.UsedPercent))
                 : loc.Format("BubbleHoverLine", name, label, Pct(window.UsedPercent), Format.CardReset(loc, window, now)));
         }
         foreach (var view in views)
@@ -68,8 +72,12 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
             if (view.Provider == Provider.Codex && now - view.ObservedAt > StaleAfter)
                 lines.Add(loc.Format("BubbleHoverCodexStale", Format.Duration(loc, now - view.ObservedAt, compact: false)));
         }
-        return lines.Count == 0 ? new Bubble([loc["BubbleNoData"]]) : new Bubble(lines);
+        return lines.Count == 0 ? Make(loc["BubbleNoData"]) : new Bubble(lines, LongLine);
     }
+
+    private int LongLine => loc.Language == "zh-Hant" ? 22 : 42;
+
+    private Bubble Make(string line) => new([line], LongLine);
 
     // ---------------- events ----------------
 
@@ -84,12 +92,13 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
     };
 
     /// <summary>The Bubble for the most important event of a batch (Alert &gt; Reset &gt; +10% &gt; Connected &gt; LoggedOut).</summary>
-    public Bubble? ForEvents(IReadOnlyList<UsageEvent> events, IReadOnlyList<ProviderView> views)
+    /// <param name="shown">The shown Providers; events from other Providers make no Bubble.</param>
+    public Bubble? ForEvents(IReadOnlyList<UsageEvent> events, IReadOnlyList<ProviderView> views, IReadOnlyCollection<Provider> shown)
     {
-        foreach (var e in events.OrderBy(Rank))
+        foreach (var e in events.Where(e => shown.Contains(e.Provider)).OrderBy(Rank))
         {
             if (EventLine(e, views) is { } line)
-                return new Bubble([line]);
+                return Make(line);
         }
         return null;
     }
@@ -111,31 +120,45 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
 
     // ---------------- idle ----------------
 
-    /// <summary>An idle Bubble when the interval has elapsed; null when Off or not yet due.</summary>
-    public Bubble? IdleIfDue(Mood mood, IReadOnlyList<ProviderView> views)
+    /// <summary>
+    /// An idle Bubble when the interval has elapsed; null when Off, not yet due, or another Bubble is still
+    /// visible (<paramref name="visibleUntil"/>): idle chatter never replaces a Bubble, it waits for it to end.
+    /// </summary>
+    public Bubble? IdleIfDue(Mood mood, IReadOnlyList<ProviderView> views, DateTimeOffset? visibleUntil = null)
     {
-        if (_interval is not { } interval || clock() < _nextIdle)
+        var now = clock();
+        if (_interval is not { } interval || now < _nextIdle || (visibleUntil is { } until && now < until))
             return null;
-        _nextIdle = clock() + interval;
+        _nextIdle = now + interval;
         return Idle(mood, views);
     }
 
-    /// <summary>Picks the next idle line now.</summary>
-    public Bubble Idle(Mood mood, IReadOnlyList<ProviderView> views)
+    /// <summary>Picks the next idle line now; null when there is nothing sensible to say (no usable Window).</summary>
+    public Bubble? Idle(Mood mood, IReadOnlyList<ProviderView> views)
     {
-        _idleCount++;
         if (mood == Mood.Sleep || views.Count == 0)
-            return new Bubble([loc["BubbleNoData"]]);
+        {
+            _idleCount++;
+            return Make(loc["BubbleNoData"]);
+        }
+        if (Driver(views) is null)
+            return null;
+        _idleCount++;
         if (_idleCount % 3 == 0 && Weekly(views) is { } weekly)
-            return new Bubble([weekly]);
+            return Make(weekly);
 
         var candidates = Chatter(mood, views);
+        if (candidates.Count == 0)
+        {
+            _idleCount--;
+            return null;
+        }
         var pool = candidates.Where(c => c.Key != _lastIdleKey).ToList();
         if (pool.Count == 0)
             pool = candidates;
         var (key, text) = pool[random.Next(pool.Count)];
         _lastIdleKey = key;
-        return new Bubble([text]);
+        return Make(text);
     }
 
     private List<(string Key, string Text)> Chatter(Mood mood, IReadOnlyList<ProviderView> views)
@@ -171,7 +194,7 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
                     Add("BubblePanicOther", Name(other.Provider));
                 break;
         }
-        if (lines.Count == 0 || mood == Mood.Chill)
+        if (mood == Mood.Chill)
         {
             if (driver is var (cv, cw))
                 Add("BubbleChill1", Name(cv.Provider), Format.WindowLabel(loc, cw), Pct(cw.UsedPercent));
@@ -185,7 +208,9 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
     private string? Weekly(IReadOnlyList<ProviderView> views)
     {
         var best = views
-            .SelectMany(v => v.Windows.Where(w => w.Kind == WindowKind.Week && w.Model is null).Select(w => (View: v, Window: w)))
+            .SelectMany(v => v.Windows
+                .Where(w => w.Kind == WindowKind.Week && w.Model is null && !w.IsReset && w.ResetsAt > clock())
+                .Select(w => (View: v, Window: w)))
             .OrderByDescending(x => x.Window.UsedPercent)
             .FirstOrDefault();
         if (best.View is null)
@@ -193,7 +218,7 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
         var name = Name(best.View.Provider);
         if (best.Window.UsedPercent >= 70)
             return loc.Format("BubbleWeeklyPace", name, Pct(best.Window.UsedPercent));
-        var resetAt = best.Window.ResetsAt is { } at ? Format.ResetAt(loc, at.ToOffset(clock().Offset)) : loc["Reset"];
+        var resetAt = Format.ResetAt(loc, best.Window.ResetsAt!.Value.ToOffset(clock().Offset));
         return loc.Format("BubbleWeekly", name, Pct(best.Window.UsedPercent), resetAt);
     }
 
@@ -208,10 +233,20 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
         return pick.View is null ? null : (pick.View, pick.Window!);
     }
 
+    /// <summary>Always a formatted Window label, never a raw id (a Window missing from the views is classified from its id).</summary>
     private string Label(IReadOnlyList<ProviderView> views, Provider provider, string windowId)
     {
         var window = views.FirstOrDefault(v => v.Provider == provider)?.Windows.FirstOrDefault(w => w.Id == windowId);
-        return window is null ? windowId : Format.WindowLabel(loc, window);
+        if (window is not null)
+            return Format.WindowLabel(loc, window);
+        if (windowId == "five_hour")
+            return loc["Label5h"];
+        if (windowId.StartsWith("seven_day", StringComparison.Ordinal))
+        {
+            var model = windowId.Length > "seven_day_".Length ? windowId["seven_day_".Length..] : null;
+            return model is null ? loc["LabelWeek"] : $"{loc["LabelWeek"]} · {char.ToUpperInvariant(model[0])}{model[1..]}";
+        }
+        return loc["LabelWindow"];
     }
 
     private string Name(Provider provider) => loc[provider == Provider.ClaudeCode ? "ProviderClaude" : "ProviderCodex"];
