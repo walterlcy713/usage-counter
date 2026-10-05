@@ -1,0 +1,167 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using H.NotifyIcon;
+using QuotaBot.App.Localization;
+using QuotaBot.App.Presentation;
+using QuotaBot.Core.Settings;
+
+namespace QuotaBot.App.Services;
+
+/// <summary>The tray icon and its menu (spec §4.5). Every item writes through <see cref="SettingsService"/>.</summary>
+public sealed class TrayService : IDisposable
+{
+    private readonly SettingsService _settings;
+    private readonly StartupShortcut _startup;
+    private readonly Func<bool> _isWidgetVisible;
+    private readonly Action<bool> _setWidgetVisible;
+    private readonly Action _exit;
+    private readonly TaskbarIcon _icon;
+
+    public TrayService(SettingsService settings, StartupShortcut startup, Func<bool> isWidgetVisible,
+        Action<bool> setWidgetVisible, Action exit)
+    {
+        _settings = settings;
+        _startup = startup;
+        _isWidgetVisible = isWidgetVisible;
+        _setWidgetVisible = setWidgetVisible;
+        _exit = exit;
+
+        _icon = new TaskbarIcon
+        {
+            ToolTipText = "QuotaBot",
+            IconSource = TrayImage(),
+            NoLeftClickDelay = true,
+        };
+        _icon.TrayMouseDoubleClick += (_, _) => _setWidgetVisible(true);
+        Rebuild();
+        _icon.ForceCreate(enablesEfficiencyMode: false);
+    }
+
+    /// <summary>Rebuilds the menu so labels and checkmarks follow settings and language.</summary>
+    public void Rebuild()
+    {
+        var loc = Loc.Instance;
+        var s = _settings.Current;
+        var menu = new ContextMenu();
+        var widgetVisible = _isWidgetVisible();
+
+        menu.Items.Add(Item(loc[widgetVisible ? "Hide" : "Show"], () => _setWidgetVisible(!widgetVisible)));
+
+        menu.Items.Add(Sub(loc["View"],
+            Radio(loc["Strip"], s.View == View.Strip, () => _settings.Update(x => x.View = View.Strip)),
+            Radio(loc["Card"], s.View == View.Card, () => _settings.Update(x => x.View = View.Card)),
+            Radio(loc["Robot"], s.View == View.Robot, () => _settings.Update(x => x.View = View.Robot))));
+
+        menu.Items.Add(Sub(loc["Providers"],
+            Check(loc["ProviderClaudeCode"], s.Providers.ClaudeCode.Visible, v => _settings.Update(x => x.Providers.ClaudeCode.Visible = v)),
+            Check(loc["ProviderCodex"], s.Providers.Codex.Visible, v => _settings.Update(x => x.Providers.Codex.Visible = v))));
+
+        menu.Items.Add(Check(loc["ClaudePolling"], s.Providers.ClaudeCode.Polling, v => _settings.Update(x => x.Providers.ClaudeCode.Polling = v)));
+        menu.Items.Add(new MenuItem { Header = loc["PollingNote"], IsEnabled = false, FontSize = 11 });
+
+        menu.Items.Add(Check(loc["AlwaysOnTop"], s.AlwaysOnTop, v => _settings.Update(x => x.AlwaysOnTop = v)));
+        menu.Items.Add(Check(loc["ClickThrough"], s.ClickThrough, v => _settings.Update(x => x.ClickThrough = v)));
+
+        menu.Items.Add(Sub(loc["Opacity"], new[] { 100, 85, 70, 50 }
+            .Select(o => Radio($"{o}%", s.Opacity == o, () => _settings.Update(x => x.Opacity = o))).ToArray()));
+
+        menu.Items.Add(Sub(loc["Theme"],
+            Radio(loc["ThemeSystem"], s.Theme == Theme.System, () => _settings.Update(x => x.Theme = Theme.System)),
+            Radio(loc["Dark"], s.Theme == Theme.Dark, () => _settings.Update(x => x.Theme = Theme.Dark)),
+            Radio(loc["Light"], s.Theme == Theme.Light, () => _settings.Update(x => x.Theme = Theme.Light))));
+
+        var robot = Sub(loc["Robot"],
+            Sub(loc["RobotSize"],
+                Radio("1×", s.Robot.Scale == 1, () => _settings.Update(x => x.Robot.Scale = 1)),
+                Radio("2×", s.Robot.Scale == 2, () => _settings.Update(x => x.Robot.Scale = 2))),
+            Sub(loc["BubbleEvery"], new[] { 15, 30, 60, 0 }
+                .Select(m => Radio(m == 0 ? loc["Off"] : loc.Format("Minutes", m), s.Robot.BubbleIntervalMinutes == m,
+                    () => _settings.Update(x => x.Robot.BubbleIntervalMinutes = m))).ToArray()));
+        menu.Items.Add(robot);
+
+        var thresholds = new[] { 70, 80, 90, 95 }
+            .Select(t => Radio($"{t}%", s.Alerts.ThresholdPercent == t, () => _settings.Update(x => x.Alerts.ThresholdPercent = t)))
+            .ToArray();
+        menu.Items.Add(Sub(loc["Alerts"],
+            Sub(loc["Threshold"], thresholds),
+            Check(loc["Toast"], s.Alerts.Toast, v => _settings.Update(x => x.Alerts.Toast = v)),
+            Check(loc["ResetToast"], s.Alerts.ResetToast, v => _settings.Update(x => x.Alerts.ResetToast = v))));
+
+        menu.Items.Add(Sub(loc["Language"],
+            Radio(loc["LanguageSystem"], s.Language == "system", () => _settings.Update(x => x.Language = "system")),
+            Radio(loc["English"], s.Language == "en", () => _settings.Update(x => x.Language = "en")),
+            Radio(loc["TraditionalChinese"], s.Language == "zh-Hant", () => _settings.Update(x => x.Language = "zh-Hant"))));
+
+        menu.Items.Add(Check(loc["StartWithWindows"], _startup.IsEnabled, ToggleStartup));
+        menu.Items.Add(new MenuItem { Header = loc["CheckForUpdates"], IsEnabled = false });
+        menu.Items.Add(Item(loc["Exit"], _exit));
+
+        _icon.ContextMenu = menu;
+    }
+
+    private void ToggleStartup(bool enable)
+    {
+        try
+        {
+            if (enable)
+                _startup.Enable();
+            else
+                _startup.Disable();
+            Log.Info($"start with windows: {enable}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Warn($"start with windows toggle failed: {e.Message}");
+        }
+        Rebuild();
+    }
+
+    private static MenuItem Item(string header, Action onClick)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    private static MenuItem Radio(string header, bool isChecked, Action onClick)
+    {
+        var item = Item(header, onClick);
+        item.IsChecked = isChecked;
+        return item;
+    }
+
+    private static MenuItem Check(string header, bool isChecked, Action<bool> onToggle)
+    {
+        var item = new MenuItem { Header = header, IsCheckable = true, IsChecked = isChecked };
+        item.Click += (_, _) => onToggle(item.IsChecked);
+        return item;
+    }
+
+    private static MenuItem Sub(string header, params MenuItem[] children)
+    {
+        var item = new MenuItem { Header = header };
+        foreach (var child in children)
+            item.Items.Add(child);
+        return item;
+    }
+
+    /// <summary>Frame 1 of idle_chill, nearest-neighbour scaled to 32 × 32.</summary>
+    private static ImageSource? TrayImage()
+    {
+        var frame = WidgetVm.LoadFrame(WidgetVm.RobotAsset("idle_chill"));
+        if (frame is null)
+            return null;
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
+        using (var dc = visual.RenderOpen())
+            dc.DrawImage(frame, new Rect(0, 0, 32, 32));
+        var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public void Dispose() => _icon.Dispose();
+}
