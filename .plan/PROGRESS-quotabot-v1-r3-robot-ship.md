@@ -25,6 +25,12 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - B1–B5 and part of B8 looped back to app-r3: idle Bubble cut-off, hover Bubble clipped, Mood/Bubble provider set, manifest flags, update balloon. Non-blockers went with them.
   - B6 (manual checks), B7, the rest of B8 and the separate items looped back to ship: releasing.md, removing the skip flag, the release.yml guard, the README tray rows.
   - The tech-lead fixed the B6 evidence wording and the contract's M0–M6 claim, and aligned spec §3.3 and CONTEXT Mood with B3.
+- 2026-10-05: loop-back fixes merged: ship 29bf93a (ff1c7fb) and app-r3 4dc04ff. Re-run:
+  - build: 0 warnings;
+  - tests: Core 77/77, App 166/166;
+  - snapshots: 94; the `robot-hover-summary-en` worst-case 3+1-line hover Bubble is fully visible;
+  - robot smoke: 0 UNHANDLED, and the first idle Bubble came 6 s after the event Bubble;
+  - `pack.ps1 -Version 0.1.0` from a clean `releases/`: Setup.exe 78.7 MB. vpk refuses to re-pack a version that already exists in `releases/`, which is expected; CI starts from the downloaded history.
 
 ## State
 
@@ -74,3 +80,7 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - **Why**: its reason no longer holds, because the App integrates Velopack.
   - **Evidence**: B8; the tech-lead's pack without the flag succeeded.
   - **Alternatives rejected**: keeping it as a debug aid (an unused escape hatch).
+- **What**: accepted the app-r3 deviation. The B2 measure test's worst case doesn't include per-model labels.
+  - **Why**: hover lines only ever use each Provider's Strip Window, which is never per-model.
+  - **Evidence**: `BubbleEngine` hover summary uses the Strip Window (spec §3.3 Strip Window rule).
+  - **Alternatives rejected**: enlarging the band for a case that can't occur.
