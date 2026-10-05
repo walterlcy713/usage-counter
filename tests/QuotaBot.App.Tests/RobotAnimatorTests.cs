@@ -168,8 +168,64 @@ public sealed class RobotAnimatorTests
     [Fact]
     public void Events_map_to_one_shots()
     {
-        Assert.Equal("alert", RobotAnimator.OneShotFor([new ResetOccurred(Provider.Codex, "five_hour"), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)]));
-        Assert.Equal("celebrate", RobotAnimator.OneShotFor([new UsageStep(Provider.Codex, "five_hour", 20), new ResetOccurred(Provider.Codex, "five_hour")]));
-        Assert.Null(RobotAnimator.OneShotFor([new Connected(Provider.Codex)]));
+        Assert.Equal("alert", RobotAnimator.OneShotFor([new ResetOccurred(Provider.Codex, "five_hour"), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], [Provider.ClaudeCode, Provider.Codex]));
+        Assert.Equal("celebrate", RobotAnimator.OneShotFor([new UsageStep(Provider.Codex, "five_hour", 20), new ResetOccurred(Provider.Codex, "five_hour")], [Provider.ClaudeCode, Provider.Codex]));
+        Assert.Null(RobotAnimator.OneShotFor([new Connected(Provider.Codex)], [Provider.ClaudeCode, Provider.Codex]));
+    }
+
+    // ---------------- B4: behaviour follows the manifest flags ----------------
+
+    private const string Flipped = """
+        {
+          "frameSize": 96, "fps": 8,
+          "animations": {
+            "idle_chill": { "frames": 6, "loop": true },
+            "idle_sweat": { "frames": 6, "loop": true },
+            "idle_panic": { "frames": 6, "loop": true },
+            "sleep": { "frames": 4, "loop": true },
+            "hover": { "frames": 3, "loop": false, "holdLast": false },
+            "click": { "frames": 3, "loop": false, "holdLast": true },
+            "talk": { "frames": 2, "loop": false },
+            "celebrate": { "frames": 8, "loop": false },
+            "alert": { "frames": 6, "loop": false }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Hover_without_hold_last_plays_once_then_returns_to_the_loop_while_hovered()
+    {
+        var a = new RobotAnimator(RobotManifest.Parse(Flipped));
+        a.Hovered = true;
+        Assert.Equal(("hover", 2), (TickN(a, 3).Animation, a.Current.Frame));
+        Assert.Equal(("idle_chill", 0), (a.Tick().Animation, a.Current.Frame));
+        Assert.Equal("idle_chill", TickN(a, 5).Animation);
+    }
+
+    [Fact]
+    public void Non_looping_talk_plays_once_then_falls_back_to_the_mood_loop()
+    {
+        var a = new RobotAnimator(RobotManifest.Parse(Flipped));
+        a.BubbleVisible = true;
+        Assert.Equal(("talk", 1), (TickN(a, 2).Animation, a.Current.Frame));
+        Assert.Equal("idle_chill", a.Tick().Animation);
+    }
+
+    [Fact]
+    public void A_one_shot_ends_after_its_frames_even_with_hold_last()
+    {
+        var a = new RobotAnimator(RobotManifest.Parse(Flipped));
+        a.Play("click");
+        Assert.Equal(("click", 2), (TickN(a, 3).Animation, a.Current.Frame));
+        Assert.Equal("idle_chill", a.Tick().Animation);
+    }
+
+    [Fact]
+    public void A_looping_animation_loops_while_its_condition_lasts()
+    {
+        var a = New();
+        a.BubbleVisible = true;
+        Assert.Equal(("talk", 3), (TickN(a, 4).Animation, a.Current.Frame));
+        Assert.Equal(("talk", 0), (a.Tick().Animation, a.Current.Frame));
     }
 }

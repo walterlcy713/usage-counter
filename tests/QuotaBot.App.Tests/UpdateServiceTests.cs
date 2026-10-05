@@ -13,16 +13,25 @@ public sealed class UpdateServiceTests
         public int Downloads { get; private set; }
         public int Applies { get; private set; }
 
-        public Task<string?> CheckForUpdatesAsync()
+        public TaskCompletionSource? CheckGate { get; set; }
+        public TaskCompletionSource? DownloadGate { get; set; }
+
+        public async Task<string?> CheckForUpdatesAsync()
         {
             Checks++;
-            return CheckError is { } e ? Task.FromException<string?>(e) : Task.FromResult(Available);
+            if (CheckGate is { } gate)
+                await gate.Task;
+            if (CheckError is { } e)
+                throw e;
+            return Available;
         }
 
-        public Task DownloadUpdatesAsync()
+
+        public async Task DownloadUpdatesAsync()
         {
             Downloads++;
-            return Task.CompletedTask;
+            if (DownloadGate is { } gate)
+                await gate.Task;
         }
 
         public void ApplyUpdatesAndRestart() => Applies++;
@@ -163,5 +172,64 @@ public sealed class UpdateServiceTests
         using var service = new UpdateService(updater, () => false, new FakeDelays().Delay);
         service.RestartToUpdate();
         Assert.Equal(0, updater.Applies);
+    }
+
+    [Fact]
+    public async Task A_check_during_a_check_reports_checking()
+    {
+        var updater = new FakeUpdater { CheckGate = new TaskCompletionSource() };
+        using var service = new UpdateService(updater, () => false, new FakeDelays().Delay);
+        var first = service.CheckNowAsync();
+        Assert.Equal(UpdateState.Checking, await service.CheckNowAsync());
+        Assert.Equal("UpdateChecking", UpdateService.BalloonKey(UpdateState.Checking));
+        updater.CheckGate.SetResult();
+        Assert.Equal(UpdateState.UpToDate, await first);
+        Assert.Equal(1, updater.Checks);
+    }
+
+    [Fact]
+    public async Task A_check_during_a_download_reports_downloading()
+    {
+        var updater = new FakeUpdater { Available = "0.3.0", DownloadGate = new TaskCompletionSource() };
+        using var service = new UpdateService(updater, () => false, new FakeDelays().Delay);
+        var first = service.CheckNowAsync();
+        await Until(() => service.State == UpdateState.Downloading);
+        Assert.Equal(UpdateState.Downloading, await service.CheckNowAsync());
+        Assert.Equal("UpdateDownloading", UpdateService.BalloonKey(UpdateState.Downloading));
+        updater.DownloadGate.SetResult();
+        Assert.Equal(UpdateState.ReadyToRestart, await first);
+    }
+
+    [Theory]
+    [InlineData(UpdateState.Idle, "UpdateUpToDate")]
+    [InlineData(UpdateState.UpToDate, "UpdateUpToDate")]
+    [InlineData(UpdateState.ReadyToRestart, "UpdateReady")]
+    [InlineData(UpdateState.NotInstalled, "UpdateNotInstalled")]
+    [InlineData(UpdateState.NotConfigured, "UpdatesNotConfigured")]
+    [InlineData(UpdateState.Failed, "UpdateFailed")]
+    public void Balloon_text_follows_the_state(UpdateState state, string key) =>
+        Assert.Equal(key, UpdateService.BalloonKey(state));
+
+    [Fact]
+    public async Task Restart_runs_the_shutdown_hook_before_applying()
+    {
+        var order = new List<string>();
+        var updater = new OrderedUpdater(order) { Available = "0.2.0" };
+        using var service = new UpdateService(updater, () => false, new FakeDelays().Delay)
+        {
+            BeforeRestart = () => order.Add("shutdown"),
+        };
+        await service.CheckNowAsync();
+        service.RestartToUpdate();
+        Assert.Equal(["shutdown", "apply"], order);
+    }
+
+    private sealed class OrderedUpdater(List<string> order) : IUpdater
+    {
+        public string? Available { get; set; }
+        public bool IsInstalled => true;
+        public Task<string?> CheckForUpdatesAsync() => Task.FromResult(Available);
+        public Task DownloadUpdatesAsync() => Task.CompletedTask;
+        public void ApplyUpdatesAndRestart() => order.Add("apply");
     }
 }

@@ -85,7 +85,8 @@ internal static class SnapshotRenderer
 
     /// <summary>
     /// One frame per animation and mood variant (the last frame for <c>hover</c>, the middle one otherwise) at
-    /// 1× and 2×, plus the Robot View with an AlertCrossed Bubble in each language on the dark backdrop.
+    /// 1× and 2×, plus the Robot View with an AlertCrossed Bubble and with the 3-line hover summary in each
+    /// language on the dark backdrop.
     /// </summary>
     private static int RenderRobot(string outputDir)
     {
@@ -115,12 +116,21 @@ internal static class SnapshotRenderer
             var loc = new Loc();
             loc.SetLanguage(lang);
             var engine = new BubbleEngine(loc, () => Now, new Random(1));
-            var bubble = engine.ForEvents([new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], views)!;
+            var bubble = engine.ForEvents([new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], views, [Provider.ClaudeCode, Provider.Codex])!;
             var robot = new RobotView { RobotSize = Placement.RobotDip(1, 1.0) };
             robot.SetFrame(sprites.Get(new RobotFrame("alert", null, 2)));
             robot.ShowBubble(bubble.Text);
             var root = new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = robot };
             RenderElement(root, Path.Combine(outputDir, $"robot-bubble-{lang}.png"));
+            count++;
+
+            // The worst-case hover summary: two Providers plus the stale Codex line.
+            var hover = engine.Hover(Views(Scenarios.Single(s => s.Name == "codex-stale")));
+            var hoverRobot = new RobotView { RobotSize = Placement.RobotDip(1, 1.0) };
+            hoverRobot.SetFrame(sprites.Get(new RobotFrame("hover", null, 3)));
+            hoverRobot.ShowBubble(hover.Text);
+            RenderElement(new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = hoverRobot },
+                Path.Combine(outputDir, $"robot-hover-summary-{lang}.png"));
             count++;
         }
         return count;

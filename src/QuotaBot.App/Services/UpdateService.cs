@@ -85,6 +85,22 @@ public sealed class UpdateService : IDisposable
 
     public bool IsConfigured => State != UpdateState.NotConfigured;
 
+    /// <summary>Runs before <c>ApplyUpdatesAndRestart</c>: the App's shutdown disposals (tray icon, timers, services).</summary>
+    public Action? BeforeRestart { get; init; }
+
+    /// <summary>The resx key for the "Check for updates" balloon after a manual check ended in <paramref name="state"/>.</summary>
+    public static string BalloonKey(UpdateState state) => state switch
+    {
+        UpdateState.Idle or UpdateState.UpToDate => "UpdateUpToDate",
+        UpdateState.Checking => "UpdateChecking",
+        UpdateState.Downloading => "UpdateDownloading",
+        UpdateState.ReadyToRestart => "UpdateReady",
+        UpdateState.NotInstalled => "UpdateNotInstalled",
+        UpdateState.NotConfigured => "UpdatesNotConfigured",
+        UpdateState.Failed => "UpdateFailed",
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
+    };
+
     /// <summary>Raised on whichever thread made the transition.</summary>
     public event Action? StateChanged;
 
@@ -170,6 +186,7 @@ public sealed class UpdateService : IDisposable
         try
         {
             Log.Info($"update: applying {ReadyVersion} and restarting");
+            BeforeRestart?.Invoke();
             _updater.ApplyUpdatesAndRestart();
         }
         catch (Exception e)

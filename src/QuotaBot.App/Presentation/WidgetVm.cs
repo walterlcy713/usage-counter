@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using QuotaBot.Core.Settings;
 
 namespace QuotaBot.App.Presentation;
@@ -61,23 +60,4 @@ public sealed class WidgetVm : ObservableObject
 
     private static Color WithAlpha(Color color, int opacityPercent) =>
         Color.FromArgb((byte)Math.Round(255 * opacityPercent / 100.0), color.R, color.G, color.B);
-
-    /// <summary>Frame 1 of a sprite strip, frozen; null when the asset is missing.</summary>
-    public static BitmapSource? LoadFrame(string pngPath, int frameSize = 96)
-    {
-        if (!File.Exists(pngPath))
-            return null;
-        var strip = new BitmapImage();
-        strip.BeginInit();
-        strip.UriSource = new Uri(pngPath, UriKind.Absolute);
-        strip.CacheOption = BitmapCacheOption.OnLoad;
-        strip.EndInit();
-        strip.Freeze();
-        var frame = new CroppedBitmap(strip, new Int32Rect(0, 0, frameSize, frameSize));
-        frame.Freeze();
-        return frame;
-    }
-
-    public static string RobotAsset(string animation) =>
-        Path.Combine(AppContext.BaseDirectory, "assets", "robot", animation + ".png");
 }
