@@ -201,4 +201,65 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(Path.Combine(root, "logs"), AppPaths.LogsDir);
         Assert.Equal(Path.Combine(root, "claude-probe-cwd"), AppPaths.ClaudeProbeCwd);
     }
+
+    [Fact]
+    public void Schema_version_zero_counts_as_one()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 0, "view": "strip"}""");
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(View.Strip, s.View);
+        Assert.False(File.Exists(SettingsPath + ".bad"));
+    }
+
+    [Fact]
+    public void Null_sub_objects_get_defaults()
+    {
+        File.WriteAllText(SettingsPath, """
+            {"alerts": null, "placement": null, "providers": {"claudeCode": null, "codex": null}, "robot": null, "updates": null, "advanced": null, "language": null}
+            """);
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(90, s.Alerts.ThresholdPercent);
+        Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
+        Assert.True(s.Providers.ClaudeCode.Polling);
+        Assert.True(s.Providers.Codex.Visible);
+        Assert.Equal(1, s.Robot.Scale);
+        Assert.True(s.Updates.AutoCheck);
+        Assert.Equal("info", s.Advanced.LogLevel);
+        Assert.Equal("system", s.Language);
+        Assert.False(File.Exists(SettingsPath + ".bad"));
+
+        File.WriteAllText(SettingsPath, """{"providers": null}""");
+        Assert.True(new SettingsStore(SettingsPath).Load().Providers.Codex.Visible);
+    }
+
+    [Fact]
+    public void Wrong_value_type_moves_to_bad()
+    {
+        File.WriteAllText(SettingsPath, """{"opacity": "high"}""");
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(85, s.Opacity);
+        Assert.True(File.Exists(SettingsPath + ".bad"));
+        Assert.False(File.Exists(SettingsPath));
+    }
+
+    [Fact]
+    public void Throwing_migration_moves_to_bad()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 1}""");
+        var s = new SettingsStore(SettingsPath, 2, [_ => throw new InvalidOperationException("boom")]).Load();
+        Assert.Equal(View.Card, s.View);
+        Assert.True(File.Exists(SettingsPath + ".bad"));
+    }
+
+    [Theory]
+    [InlineData("en", "debug", "en", "debug")]
+    [InlineData("zh-Hant", "info", "zh-Hant", "info")]
+    [InlineData("fr", "trace", "system", "info")]
+    public void Language_and_log_level_are_normalized(string language, string logLevel, string expectedLanguage, string expectedLogLevel)
+    {
+        File.WriteAllText(SettingsPath, "{\"language\": \"" + language + "\", \"advanced\": {\"logLevel\": \"" + logLevel + "\"}}");
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.Equal(expectedLanguage, s.Language);
+        Assert.Equal(expectedLogLevel, s.Advanced.LogLevel);
+    }
 }

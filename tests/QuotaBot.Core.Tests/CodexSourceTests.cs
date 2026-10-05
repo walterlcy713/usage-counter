@@ -36,4 +36,38 @@ public sealed class CodexSourceTests
         source.Start();
         Assert.Null(source.Latest);
     }
+
+    [Fact]
+    public void Survives_a_throwing_refresh_and_keeps_latest()
+    {
+        var first = new Snapshot(Provider.Codex, T0, SnapshotSource.CodexRollout, []);
+        var calls = 0;
+        using var source = new CodexSource(() => ++calls == 1 ? first : throw new IOException("boom"), TimeProvider.System, TimeSpan.FromMinutes(5));
+
+        source.RefreshNow();
+        source.RefreshNow();
+
+        Assert.Same(first, source.Latest);
+        Assert.IsType<IOException>(source.LastError);
+    }
+
+    [Fact]
+    public async Task Concurrent_refreshes_deliver_in_increasing_order()
+    {
+        var counter = 0;
+        using var source = new CodexSource(
+            () => new Snapshot(Provider.Codex, T0.AddSeconds(Interlocked.Increment(ref counter)), SnapshotSource.CodexRollout, []),
+            TimeProvider.System, TimeSpan.FromMinutes(5));
+        var seen = new List<DateTimeOffset>();
+        source.SnapshotChanged += s => { lock (seen) seen.Add(s.ObservedAt); Thread.SpinWait(1000); };
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < 200; i++)
+                source.RefreshNow();
+        })));
+
+        Assert.Equal(1600, seen.Count);
+        Assert.Equal(seen.Order(), seen);
+    }
 }

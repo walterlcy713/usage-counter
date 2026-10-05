@@ -7,4 +7,8 @@
     <RootNamespace>QuotaBot.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="QuotaBot.Core.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using QuotaBot.Core.Claude;
 using QuotaBot.Core.Codex;
+using QuotaBot.Core.Settings;
 using QuotaBot.Core.Usage;
 
 if (args.Contains("--codex-once"))
@@ -20,12 +21,11 @@ var maxCacheAge = TimeSpan.FromMinutes(Option("--max-cache-minutes", 15));
 var runFor = TimeSpan.FromHours(Option("--hours", 8));
 var once = args.Contains("--once");
 
-var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaBot");
-var logDir = Path.Combine(appData, "logs");
+var logDir = AppPaths.LogsDir;
 Directory.CreateDirectory(logDir);
 
 var stateFile = ClaudePaths.GlobalStateFile();
-var command = new ClaudeUsageCommand(Path.Combine(appData, "claude-probe-cwd"), TimeSpan.FromSeconds(20));
+var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20));
 var poller = new ClaudeUsagePoller(stateFile, command, maxCacheAge);
 var jsonOptions = new JsonSerializerOptions
 {

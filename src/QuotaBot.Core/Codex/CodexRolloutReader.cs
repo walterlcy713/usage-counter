@@ -12,6 +12,8 @@ namespace QuotaBot.Core.Codex;
 public sealed class CodexRolloutReader(string home)
 {
     private const int ChunkSize = 64 * 1024;
+    private static readonly long MinUnixSeconds = DateTimeOffset.MinValue.ToUnixTimeSeconds();
+    private static readonly long MaxUnixSeconds = DateTimeOffset.MaxValue.ToUnixTimeSeconds();
     private static readonly byte[] TokenCountMarker = "\"token_count\""u8.ToArray();
 
     private sealed record FileState(long Offset, Snapshot? Latest);
@@ -82,33 +84,51 @@ public sealed class CodexRolloutReader(string home)
     private static FileState FirstSight(FileStream stream, long length)
     {
         var end = EndOfLastLine(stream, length);
-        var tail = Array.Empty<byte>();
-        var pos = end;
+
+        // Walk [0, end - 1) backwards; every '\n' in it separates two whole lines. A line that spans
+        // chunks is kept as a list of pieces (latest first) and joined once, so long lines stay linear.
+        var pieces = new List<byte[]>();
+        var pos = end - 1;
         while (pos > 0)
         {
             var start = Math.Max(0, pos - ChunkSize);
-            var buffer = new byte[(int)(pos - start) + tail.Length];
-            ReadAt(stream, start, buffer.AsSpan(0, (int)(pos - start)));
-            tail.CopyTo(buffer, (int)(pos - start));
+            var chunk = new byte[(int)(pos - start)];
+            ReadAt(stream, start, chunk);
 
-            // buffer ends at a line boundary; everything after its first '\n' is whole lines.
-            var span = buffer.AsSpan();
-            var lineEnd = span.Length;
+            var segmentEnd = chunk.Length;
             while (true)
             {
-                var nl = span[..Math.Max(0, lineEnd - 1)].LastIndexOf((byte)'\n');
+                var nl = chunk.AsSpan(0, segmentEnd).LastIndexOf((byte)'\n');
                 if (nl < 0)
+                {
+                    pieces.Add(chunk[..segmentEnd]);
                     break;
-                if (Parse(span[(nl + 1)..lineEnd]) is { } found)
+                }
+                pieces.Add(chunk[(nl + 1)..segmentEnd]);
+                if (Parse(Join(pieces)) is { } found)
                     return new FileState(end, found);
-                lineEnd = nl + 1;
+                pieces.Clear();
+                segmentEnd = nl;
             }
-
-            tail = span[..lineEnd].ToArray();
             pos = start;
         }
 
-        return new FileState(end, tail.Length > 0 ? Parse(tail) : null);
+        return new FileState(end, pieces.Count > 0 ? Parse(Join(pieces)) : null);
+    }
+
+    /// <summary>Joins pieces collected latest-first back into file order.</summary>
+    private static byte[] Join(List<byte[]> latestFirst)
+    {
+        if (latestFirst.Count == 1)
+            return latestFirst[0];
+        var joined = new byte[latestFirst.Sum(p => p.Length)];
+        var offset = 0;
+        for (var i = latestFirst.Count - 1; i >= 0; i--)
+        {
+            latestFirst[i].CopyTo(joined, offset);
+            offset += latestFirst[i].Length;
+        }
+        return joined;
     }
 
     private static FileState ReadAppended(FileStream stream, FileState state, long length)
@@ -175,9 +195,9 @@ public sealed class CodexRolloutReader(string home)
             using var doc = JsonDocument.ParseValue(ref reader);
             return FromEvent(doc.RootElement);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
-            return null;
+            return null; // A malformed or out-of-range line is skipped.
         }
     }
 
@@ -217,6 +237,7 @@ public sealed class CodexRolloutReader(string home)
         if (!slot.TryGetProperty("used_percent", out var used) || used.ValueKind != JsonValueKind.Number)
             return null;
         DateTimeOffset? resetsAt = slot.TryGetProperty("resets_at", out var reset) && reset.TryGetInt64Safe(out var seconds)
+            && seconds >= MinUnixSeconds && seconds <= MaxUnixSeconds
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
         return new Window(WindowId(m), used.GetDouble(), resetsAt, m);
