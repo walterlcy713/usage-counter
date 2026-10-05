@@ -26,12 +26,13 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - The robot-export test-fidelity items went back to the robot-export coder (ff36779).
   - The tech-lead fixed the contract wording and the spec module status (2c349f2) and recorded the r2 inputs.
   - Merged into 89bc75f and 5614eea. Full acceptance re-run: 0 warnings; 64/64 tests; Codex probe identical; robot 6/6.
+- 2026-10-05: self-review pass 2 found the 7 pass-1 blockers fixed and proven, plus 1 new blocker: CodexSource swallowed subscriber exceptions. Looped back to the core coder: separate reader and subscriber errors, add a `RefreshFailed` event, invoke subscribers one by one (31ce05b; 67/67 tests). Merged.
 
 ## State
 
 - In flight: none.
 - Integration: all 3 tasks are merged into `feat/v1-foundations`, and the full acceptance is green.
-- Next move: self-review pass 2 (continue the same reviewer) on the final tree; deliver the branch when it is clean.
+- Next move: self-review pass 3 on the final tree; deliver the branch when it is clean.
 - Blockers and feature-splits: no Git remote, so a PR is not possible (capability). Rounds r2 (app) and r3 (robot runtime, alerts, ship) are later contracts.
 
 ## Decisions made autonomously
@@ -79,3 +80,11 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - **Why**: per the `roles/reviewer` in-session model-limit fallback.
   - **Evidence**: HTTP 429 "Fable 5 requires usage credits" on the first spawn.
   - **Alternatives rejected**: skipping review (forbidden); waiting for credits (stalls delivery).
+- **What**: CodexSource error semantics.
+  - `LastError` holds reader errors only.
+  - The new `RefreshFailed` event carries both reader and subscriber exceptions.
+  - Subscribers are invoked one at a time.
+  - `Latest` advances even when a subscriber throws.
+  - **Why**: the App needs a push signal to log failures (spec §8 "degrade with a log entry"), and `Latest` is the source of truth.
+  - **Evidence**: review pass 2 blocker (`CodexSource.cs:100,110,113-118`).
+  - **Alternatives rejected**: advancing `Latest` only after every handler succeeds (one buggy handler would block the data for all of them).
