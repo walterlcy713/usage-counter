@@ -162,8 +162,6 @@ public partial class App : Application
     {
         if (_settings is null || _shuttingDown)
             return;
-        if (_settings.LoadIssue is { } issue)
-            Log.Warn(issue);
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
         _hub?.Reconfigure();
