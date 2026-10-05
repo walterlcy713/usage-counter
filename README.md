@@ -2,14 +2,15 @@
 
 QuotaBot is a small always-on-top Windows widget that shows your **Claude Code**
 and **Codex** plan Usage — how much of each 5-hour Window and weekly Window you
-have used, and when each Window resets. It has three Views (**Strip**, a slim
-bar; **Card**, a compact panel; **Robot**, an animated companion), is controlled
+have used, and when each Window will Reset. It has three Views (**Strip**, one
+line per Provider; **Card**, every Window in detail; **Robot**, an animated
+character whose Mood reflects Usage), is controlled
 entirely from the system tray, and speaks English and 繁體中文.
 
 ## Status
 
-**v1 in development.** The Strip and Card Views and the tray menu are in
-progress. The Robot animation, Usage alerts and the installer are coming next.
+**v1 in development.** The Strip and Card Views and the tray menu work; the
+Robot animation, Usage alerts and the installer are coming next.
 
 ## How it gets your usage
 
@@ -35,7 +36,7 @@ Controlled by **Claude usage polling** (on by default; turn it off in the tray):
    `claude` CLI with `/usage` (`claude -p "/usage"`). That command asks Anthropic
    using Claude Code's own login — QuotaBot only reads the printed result.
 
-With Claude usage polling off, QuotaBot only shows what is already cached.
+With Claude usage polling off, QuotaBot doesn't show Claude Code.
 
 ### Requirements
 
@@ -79,9 +80,9 @@ Right-click the tray icon for the menu:
 | Always on top | Keep the widget above other windows |
 | Click-through | Clicks pass through the widget; hold **Ctrl** to interact |
 | Opacity | Widget transparency |
-| Theme | Light / dark |
+| Theme | System / Dark / Light (System follows the Windows app mode) |
 | Robot | Robot View options |
-| Alerts | Usage threshold alerts |
+| Alerts | Alert when a Window's Usage crosses a threshold |
 | Language | English / 繁體中文 |
 | Start with Windows | Launch at sign-in |
 
@@ -108,7 +109,7 @@ node tools/robot-export/export.mjs   # regenerate Robot sprites
 - [docs/bubble-copy.md](docs/bubble-copy.md) — Robot speech-bubble copy
 - [docs/robot-art-brief.md](docs/robot-art-brief.md) — Robot art brief
 - [CONTEXT.md](CONTEXT.md) — domain vocabulary
-- [docs/wayfinder/map.md](docs/wayfinder/map.md) — codebase map
+- [docs/wayfinder/map.md](docs/wayfinder/map.md) — the wayfinding map of design decisions
 
 ## License
 
