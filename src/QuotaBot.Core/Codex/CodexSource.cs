@@ -6,18 +6,37 @@ namespace QuotaBot.Core.Codex;
 /// Keeps <see cref="Latest"/> current: a debounced <see cref="FileSystemWatcher"/> on the Codex home
 /// plus a periodic rescan (the watcher can miss events, and the home may appear later).
 /// </summary>
-public sealed class CodexSource(string home, TimeProvider time, TimeSpan rescanInterval) : IDisposable
+public sealed class CodexSource : IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(500);
 
-    private readonly CodexRolloutReader _reader = new(home);
+    private readonly string? _home;
+    private readonly Func<Snapshot?> _read;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _rescanInterval;
+
+    // One refresh at a time, including the event raise, so subscribers see ObservedAt only increase.
+    private readonly Lock _refresh = new();
     private readonly Lock _gate = new();
     private FileSystemWatcher? _watcher;
     private ITimer? _debounce;
     private ITimer? _rescan;
-    private bool _disposed;
+    private volatile bool _disposed;
+
+    public CodexSource(string home, TimeProvider time, TimeSpan rescanInterval)
+        : this(new CodexRolloutReader(home).Refresh, time, rescanInterval) => _home = home;
+
+    internal CodexSource(Func<Snapshot?> read, TimeProvider time, TimeSpan rescanInterval)
+    {
+        _read = read;
+        _time = time;
+        _rescanInterval = rescanInterval;
+    }
 
     public Snapshot? Latest { get; private set; }
+
+    /// <summary>The last refresh failure (Core has no logger); null after a successful refresh.</summary>
+    public Exception? LastError { get; private set; }
 
     /// <summary>Raised only when <see cref="Latest"/>'s ObservedAt advances.</summary>
     public event Action<Snapshot>? SnapshotChanged;
@@ -28,18 +47,18 @@ public sealed class CodexSource(string home, TimeProvider time, TimeSpan rescanI
         {
             if (_disposed || _rescan is not null)
                 return;
-            _debounce = time.CreateTimer(_ => Refresh(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            _rescan = time.CreateTimer(_ => Refresh(), null, TimeSpan.Zero, rescanInterval);
+            _debounce = _time.CreateTimer(_ => RefreshNow(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _rescan = _time.CreateTimer(_ => RefreshNow(), null, TimeSpan.Zero, _rescanInterval);
         }
     }
 
     private void EnsureWatcher()
     {
-        if (_watcher is not null || _disposed || !Directory.Exists(home))
+        if (_home is null || _watcher is not null || _disposed || !Directory.Exists(_home))
             return;
         try
         {
-            var watcher = new FileSystemWatcher(home, "*.jsonl")
+            var watcher = new FileSystemWatcher(_home, "*.jsonl")
             {
                 IncludeSubdirectories = true,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
@@ -56,26 +75,48 @@ public sealed class CodexSource(string home, TimeProvider time, TimeSpan rescanI
         }
     }
 
-    private void OnFileEvent(object sender, FileSystemEventArgs e) =>
-        _debounce?.Change(Debounce, Timeout.InfiniteTimeSpan);
-
-    private void Refresh()
+    private void OnFileEvent(object sender, FileSystemEventArgs e)
     {
-        Snapshot? changed = null;
         lock (_gate)
+        {
+            if (!_disposed)
+                _debounce?.Change(Debounce, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>Rescans now; timer callbacks land here. Never throws.</summary>
+    internal void RefreshNow()
+    {
+        lock (_refresh)
         {
             if (_disposed)
                 return;
-            EnsureWatcher();
-            var next = _reader.Refresh();
-            if (next is not null && (Latest is null || next.ObservedAt > Latest.ObservedAt))
+            Snapshot? next;
+            try
             {
-                Latest = next;
-                changed = next;
+                lock (_gate)
+                    EnsureWatcher();
+                next = _read();
+                LastError = null;
+            }
+            catch (Exception e)
+            {
+                LastError = e;
+                return;
+            }
+
+            if (next is null || (Latest is not null && next.ObservedAt <= Latest.ObservedAt))
+                return;
+            Latest = next;
+            try
+            {
+                SnapshotChanged?.Invoke(next);
+            }
+            catch (Exception e)
+            {
+                LastError = e;
             }
         }
-        if (changed is not null)
-            SnapshotChanged?.Invoke(changed);
     }
 
     public void Dispose()

@@ -32,7 +32,8 @@ public sealed class UsageTracker(int alertThresholdPercent)
     {
         public DateTimeOffset? ResetsAt { get; set; } = resetsAt;
         public int Step { get; set; }
-        public bool Alerted { get; set; }
+        /// <summary>The threshold that last fired for this instance; null when armed.</summary>
+        public int? AlertedAt { get; set; }
         public bool ResetReported { get; set; }
     }
 
@@ -71,12 +72,15 @@ public sealed class UsageTracker(int alertThresholdPercent)
                 state.Windows[window.Id] = new InstanceState(window.ResetsAt)
                 {
                     Step = StepOf(used),
-                    Alerted = used >= AlertThresholdPercent,
+                    AlertedAt = used >= AlertThresholdPercent ? AlertThresholdPercent : null,
                 };
                 continue;
             }
 
-            if (window.ResetsAt - instance.ResetsAt > ResetJitter)
+            // A Window first seen without a Reset time adopts the first one reported.
+            if (instance.ResetsAt is null && window.ResetsAt is not null)
+                instance.ResetsAt = window.ResetsAt;
+            else if (window.ResetsAt - instance.ResetsAt > ResetJitter)
             {
                 if (!instance.ResetReported)
                     events.Add(new ResetOccurred(provider, window.Id));
@@ -89,9 +93,9 @@ public sealed class UsageTracker(int alertThresholdPercent)
                 instance.Step = step;
                 events.Add(new UsageStep(provider, window.Id, step));
             }
-            if (used >= AlertThresholdPercent && !instance.Alerted)
+            if (used >= AlertThresholdPercent && (instance.AlertedAt is null || AlertThresholdPercent > instance.AlertedAt))
             {
-                instance.Alerted = true;
+                instance.AlertedAt = AlertThresholdPercent;
                 events.Add(new AlertCrossed(provider, window.Id, AlertThresholdPercent));
             }
         }
@@ -109,7 +113,7 @@ public sealed class UsageTracker(int alertThresholdPercent)
                     continue;
                 instance.ResetReported = true;
                 instance.Step = 0;
-                instance.Alerted = false;
+                instance.AlertedAt = null;
                 events.Add(new ResetOccurred(provider, id));
             }
         }

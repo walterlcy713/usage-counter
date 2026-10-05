@@ -23,6 +23,8 @@ public sealed class SettingsStore
     private static readonly int[] Thresholds = [70, 80, 90, 95];
     private static readonly int[] Scales = [1, 2];
     private static readonly int[] BubbleIntervals = [0, 15, 30, 60];
+    private static readonly string[] Languages = ["system", "en", "zh-Hant"];
+    private static readonly string[] LogLevels = ["info", "debug"];
     private const int MinClaudePollMinutes = 5;
 
     private readonly string _path;
@@ -45,18 +47,24 @@ public sealed class SettingsStore
             return new AppSettings();
 
         var text = File.ReadAllText(_path);
-        JsonObject root;
         try
         {
-            root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("settings root is not an object");
+            return LoadFrom(text);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is not IOException and not UnauthorizedAccessException)
         {
+            // Anything wrong with the content (bad JSON, wrong value types, a failing migration):
+            // keep the file for the user to inspect and start with defaults.
             File.Move(_path, _path + ".bad", overwrite: true);
             return new AppSettings();
         }
+    }
 
-        var version = root["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 1;
+    private AppSettings LoadFrom(string text)
+    {
+        var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("settings root is not an object");
+
+        var version = root["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) ? Math.Max(1, n) : 1;
         var migrated = version < _currentVersion;
         if (migrated)
         {
@@ -65,17 +73,7 @@ public sealed class SettingsStore
             root["schemaVersion"] = _currentVersion;
         }
 
-        AppSettings settings;
-        try
-        {
-            settings = root.Deserialize<AppSettings>(JsonOptions) ?? new AppSettings();
-        }
-        catch (JsonException)
-        {
-            File.Move(_path, _path + ".bad", overwrite: true);
-            return new AppSettings();
-        }
-
+        var settings = root.Deserialize<AppSettings>(JsonOptions) ?? new AppSettings();
         Normalize(settings);
         if (migrated)
         {
@@ -95,8 +93,23 @@ public sealed class SettingsStore
         File.Move(tmp, _path, overwrite: true);
     }
 
+    /// <summary>Fills null sections with defaults and snaps values into their allowed sets.</summary>
     public static void Normalize(AppSettings s)
     {
+        // Hand-edited files may hold "section": null; JSON null bypasses the property initializers.
+        s.Placement ??= new();
+        s.Providers ??= new();
+        s.Providers.ClaudeCode ??= new();
+        s.Providers.Codex ??= new();
+        s.Robot ??= new();
+        s.Alerts ??= new();
+        s.Updates ??= new();
+        s.Advanced ??= new();
+        if (!Languages.Contains(s.Language))
+            s.Language = "system";
+        if (!LogLevels.Contains(s.Advanced.LogLevel))
+            s.Advanced.LogLevel = "info";
+
         s.Opacity = Opacities.MinBy(o => Math.Abs(o - s.Opacity));
         if (!Thresholds.Contains(s.Alerts.ThresholdPercent))
             s.Alerts.ThresholdPercent = 90;

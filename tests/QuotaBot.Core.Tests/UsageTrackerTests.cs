@@ -196,4 +196,36 @@ public sealed class UsageTrackerTests
         // An expired five-hour window counts as 0%.
         Assert.Equal(Mood.Chill, t.Mood(R5, [Provider.ClaudeCode, Provider.Codex]));
     }
+
+    [Fact]
+    public void Window_first_seen_without_reset_adopts_it_then_resets_and_rearms()
+    {
+        var t = new UsageTracker(90);
+        t.Apply(Snap(Provider.ClaudeCode, Now, new Window("five_hour", 0, null, 300)), Now);
+
+        Assert.Equal(
+            [new UsageStep(Provider.ClaudeCode, "five_hour", 90), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)],
+            t.Apply(Snap(Provider.ClaudeCode, Now, W5(95)), Now));
+        Assert.Equal([new ResetOccurred(Provider.ClaudeCode, "five_hour")], t.Tick(R5));
+
+        var events = t.Apply(Snap(Provider.ClaudeCode, R5, W5(95, R5.AddHours(5))), R5);
+        Assert.Equal([new UsageStep(Provider.ClaudeCode, "five_hour", 90), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], events);
+    }
+
+    [Fact]
+    public void Raising_the_threshold_alerts_again_and_lowering_does_not()
+    {
+        var t = new UsageTracker(70);
+        t.Apply(Snap(Provider.ClaudeCode, Now, W5(0)), Now);
+        Assert.Contains(new AlertCrossed(Provider.ClaudeCode, "five_hour", 70), t.Apply(Snap(Provider.ClaudeCode, Now, W5(75)), Now));
+
+        t.AlertThresholdPercent = 90;
+        Assert.Empty(t.Apply(Snap(Provider.ClaudeCode, Now, W5(79)), Now));
+        Assert.Equal(
+            [new UsageStep(Provider.ClaudeCode, "five_hour", 90), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)],
+            t.Apply(Snap(Provider.ClaudeCode, Now, W5(91)), Now));
+
+        t.AlertThresholdPercent = 80;
+        Assert.Empty(t.Apply(Snap(Provider.ClaudeCode, Now, W5(92)), Now));
+    }
 }

@@ -203,9 +203,45 @@ public sealed class CodexRolloutReaderTests : IDisposable
     }
 
     [Fact]
+    public void Millisecond_resets_at_gives_null_reset_without_throwing()
+    {
+        Write(_fx.SessionFile("rollout-a.jsonl"), TokenCount(T0, Slot(13, 300, 1791061360000)));
+
+        var w = Assert.Single(new CodexRolloutReader(_fx.Home).Refresh()!.Windows);
+
+        Assert.Null(w.ResetsAt);
+        Assert.Equal(13, w.UsedPercent);
+    }
+
+    [Fact]
+    public void Huge_line_without_qualifying_content_is_scanned_backwards()
+    {
+        var huge = "{\"timestamp\":\"2026-10-01T09:05:00Z\",\"type\":\"response_item\",\"payload\":{\"content\":\""
+            + new string('x', 1024 * 1024) + "\"}}";
+        Write(_fx.SessionFile("rollout-a.jsonl"), Other(T0), TokenCount(T0.AddMinutes(1), Slot(21, 300, null)), huge);
+
+        var s = new CodexRolloutReader(_fx.Home).Refresh();
+
+        Assert.Equal(21, s!.Windows[0].UsedPercent);
+    }
+
+    [Fact]
     public void Home_prefers_override_then_env()
     {
         Assert.Equal(@"C:\x", CodexPaths.Home(@"C:\x"));
+        var before = Environment.GetEnvironmentVariable("CODEX_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", @"D:\codex-env");
+            Assert.Equal(@"D:\codex-env", CodexPaths.Home(null));
+            Assert.Equal(@"C:\x", CodexPaths.Home(@"C:\x"));
+            Environment.SetEnvironmentVariable("CODEX_HOME", null);
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"), CodexPaths.Home(null));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", before);
+        }
         Assert.True(CodexPaths.IsConnected(_fx.Home));
         Assert.False(CodexPaths.IsConnected(Path.Combine(_fx.Home, "nope")));
     }
