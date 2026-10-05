@@ -43,9 +43,9 @@ QuotaBot.slnx
 ├─ src/QuotaBot.Core        net10.0 class library, no UI and no Windows-only APIs
 │   ├─ Usage/               Snapshot, Window, Provider, SnapshotSource   (exists)
 │   ├─ Claude/              Claude usage polling                         (exists, see §3.2)
-│   ├─ Codex/               Codex rollout reader                         (to build, §3.1)
-│   ├─ Tracking/            per-Provider state, Reset handling, events   (to build, §3.3)
-│   └─ Settings/            schema v1, load/save/migrate                 (to build, docs/settings.md)
+│   ├─ Codex/               Codex rollout reader                         (exists, r1, §3.1)
+│   ├─ Tracking/            per-Provider state, Reset handling, events   (exists, r1, §3.3)
+│   └─ Settings/            schema v1, load/save/migrate                 (exists, r1, docs/settings.md)
 ├─ src/QuotaBot.App         net10.0-windows WPF exe: windows, Views, tray, toasts, Robot runtime
 ├─ tests/QuotaBot.Core.Tests
 └─ tools/QuotaBot.Probe     headless soak runner                         (exists)
@@ -71,7 +71,7 @@ QuotaBot.slnx
 
 ## 3. Data
 
-### 3.1 Codex source (to build)
+### 3.1 Codex source (exists in `src/QuotaBot.Core/Codex`)
 
 Source: "What are the semantics of Codex's rate_limits?"
 
@@ -113,7 +113,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
 - **Windows shown**: `five_hour`, `seven_day`, `seven_day_sonnet` and `seven_day_opus` when present. The last two are per-model and appear in Card only.
 - **Logging**: every poll logs its decision, outcome, duration and `loggedIn`, so a logout can be found later. #95822 is still open upstream.
 
-### 3.3 Tracking rules (to build)
+### 3.3 Tracking rules (exists in `src/QuotaBot.Core/Tracking`)
 
 - **Reset**: a Window whose `resetsAt` is in the past displays **0%** with the label "reset". The next Snapshot replaces it ("Should old Snapshots be marked Stale after all?").
 - **No greying by age**:
@@ -176,6 +176,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 
 - **Character**: Mecha 96. Sprites are 96 × 96, loaded from `assets/robot/<animation>.png` strips plus `robot.json`.
   - Displayed at **1×** (default) or **2×**, scaled by whole device pixels with nearest-neighbour sampling.
+  - The image is sized in device pixels: 96 or 192 device px, converted to DIPs using the monitor DPI. Then 1.5× display scaling never produces a fractional sprite scale (M0 finding, `docs/spikes/m0.md`).
 - **v1 art**: the code-drawn placeholder (character D in `prototype/robot`), exported once to PNG strips (M4).
 - **Animation runtime** (8 fps):
   - Priority: running one-shot > `talk` (while a Bubble is visible) > Mood loop (`idle_chill`, `idle_sweat`, `idle_panic` or `sleep`).
@@ -193,6 +194,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 - On `AlertCrossed` (default threshold 90%; the tray offers 70, 80, 90 or 95): show a toast if `alerts.toast` is on, and play the Robot `alert` animation if the Robot View is showing.
 - On `Reset`: show a toast only if `alerts.resetToast` is on (off by default). Play `celebrate` if the Robot is showing.
 - Toasts use Velopack's AUMID, `velopack.QuotaBot`. Never set a custom AUMID.
+- Use plain `Windows.UI.Notifications`. The App targets `net10.0-windows10.0.19041.0`, calls `SetCurrentProcessExplicitAppUserModelID("velopack.QuotaBot")` at startup, never reads `ToastNotifier.Setting` (it throws until the shell indexes a new shortcut), and treats toast failures as logged and non-fatal. A dev build run without an install may fail its first toast (M0 finding, `docs/spikes/m0.md`).
 
 ### 4.5 Tray menu
 

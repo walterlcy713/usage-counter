@@ -2,29 +2,30 @@
 // Polls Claude Usage the way QuotaBot will (cache first, spawn `claude -p "/usage"` when stale)
 // and appends one JSON line per poll to %LOCALAPPDATA%\QuotaBot\logs\soak-<date>.jsonl.
 //
-//   QuotaBot.Probe --selftest
+//   QuotaBot.Probe --codex-once
 //   QuotaBot.Probe --once
 //   QuotaBot.Probe [--interval-minutes 15] [--max-cache-minutes 15] [--hours 8]
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using QuotaBot.Core.Claude;
+using QuotaBot.Core.Codex;
+using QuotaBot.Core.Settings;
 using QuotaBot.Core.Usage;
 
-if (args.Contains("--selftest"))
-    return SelfTest.Run();
+if (args.Contains("--codex-once"))
+    return CodexOnce();
 
 var interval = TimeSpan.FromMinutes(Option("--interval-minutes", 15));
 var maxCacheAge = TimeSpan.FromMinutes(Option("--max-cache-minutes", 15));
 var runFor = TimeSpan.FromHours(Option("--hours", 8));
 var once = args.Contains("--once");
 
-var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaBot");
-var logDir = Path.Combine(appData, "logs");
+var logDir = AppPaths.LogsDir;
 Directory.CreateDirectory(logDir);
 
 var stateFile = ClaudePaths.GlobalStateFile();
-var command = new ClaudeUsageCommand(Path.Combine(appData, "claude-probe-cwd"), TimeSpan.FromSeconds(20));
+var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20));
 var poller = new ClaudeUsagePoller(stateFile, command, maxCacheAge);
 var jsonOptions = new JsonSerializerOptions
 {
@@ -86,49 +87,25 @@ void Log(object entry)
     File.AppendAllText(Path.Combine(logDir, $"soak-{DateTime.Now:yyyyMMdd}.jsonl"), line + Environment.NewLine);
 }
 
-static class SelfTest
+// One JSON line with the newest Codex Snapshot, for comparison with tools/codex-latest.mjs.
+static int CodexOnce()
 {
-    public static int Run()
-    {
-        const string sample = """
-            You are currently using your subscription to power your Claude Code usage
-
-            Current session: 7% used · resets Oct 5, 5:19am (Asia/Hong_Kong)
-            Current week (all models): 21% used · resets Oct 7, 6:59pm (Asia/Hong_Kong)
-            Current week (Sonnet only): 3% used · resets Oct 7, 7pm (Asia/Hong_Kong)
-            """;
-        var now = new DateTimeOffset(2026, 10, 5, 1, 0, 0, TimeSpan.FromHours(8));
-        var windows = UsageTextParser.Parse(sample, now);
-
-        var failures = new List<string>();
-        Expect(windows.Count == 3, $"3 windows, got {windows.Count}");
-        Expect(windows is [{ Id: "five_hour", UsedPercent: 7 }, ..], "five_hour 7%");
-        Expect(windows.ElementAtOrDefault(0)?.ResetsAt == new DateTimeOffset(2026, 10, 5, 5, 20, 0, TimeSpan.FromHours(8)),
-            $"five_hour resets 05:20 (statusLine said 05:20:00), got {windows.ElementAtOrDefault(0)?.ResetsAt:O}");
-        Expect(windows.ElementAtOrDefault(1) is { Id: "seven_day", UsedPercent: 21 }, "seven_day 21%");
-        Expect(windows.ElementAtOrDefault(1)?.ResetsAt == new DateTimeOffset(2026, 10, 7, 19, 0, 0, TimeSpan.FromHours(8)),
-            $"seven_day resets 19:00, got {windows.ElementAtOrDefault(1)?.ResetsAt:O}");
-        Expect(windows.ElementAtOrDefault(2) is { Id: "seven_day_sonnet", UsedPercent: 3 }, "seven_day_sonnet 3%");
-        Expect(windows.ElementAtOrDefault(2)?.ResetsAt == new DateTimeOffset(2026, 10, 7, 19, 1, 0, TimeSpan.FromHours(8)),
-            "hour-only reset parses");
-
-        var env = new Dictionary<string, string?>
+    var snapshot = new CodexRolloutReader(CodexPaths.Home(null)).Refresh();
+    var line = snapshot is null
+        ? "null"
+        : JsonSerializer.Serialize(new
         {
-            ["CLAUDECODE"] = "1", ["CLAUDE_CODE_SESSION_ID"] = "x", ["CLAUDE_CODE_GIT_BASH_PATH"] = "y",
-            ["CLAUDE_CONFIG_DIR"] = "z", ["HTTPS_PROXY"] = "p",
-        };
-        ClaudeChildEnvironment.Sanitize(env);
-        Expect(env.Keys.Order().SequenceEqual(["CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR", "HTTPS_PROXY"]),
-            $"host variables stripped, user ones kept: {string.Join(",", env.Keys)}");
+            observedAt = Iso(snapshot.ObservedAt),
+            windows = snapshot.Windows.Select(w => new
+            {
+                id = w.Id,
+                usedPercent = w.UsedPercent,
+                resetsAt = w.ResetsAt is { } r ? Iso(r) : null,
+                lengthMinutes = w.LengthMinutes,
+            }),
+        });
+    Console.WriteLine(line);
+    return 0;
 
-        foreach (var failure in failures)
-            Console.WriteLine("FAIL " + failure);
-        Console.WriteLine(failures.Count == 0 ? "selftest: all passed" : $"selftest: {failures.Count} failed");
-        return failures.Count == 0 ? 0 : 1;
-
-        void Expect(bool ok, string what)
-        {
-            if (!ok) failures.Add(what);
-        }
-    }
+    static string Iso(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
 }
