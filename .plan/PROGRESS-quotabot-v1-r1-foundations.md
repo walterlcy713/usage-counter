@@ -21,12 +21,17 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - CPU at 8 fps is about 0.2–0.5% of one core, with a ~100 MB working set;
   - click-through `--selftest` PASS.
   Merged (ce29c42); slnx grep is empty; build has 0 warnings; tests 51/51. Folded the M0 findings into spec §4.3 (size the Robot in device pixels) and §4.4 (process AUMID, no `Setting` read, non-fatal toast failures). All contract acceptance items are ticked from this evidence.
+- 2026-10-05: self-review pass 1 (Opus fallback, because the configured reviewer model needs usage credits) returned `changes` with 7 blockers.
+  - Blockers 1–4 and 7, plus 5 non-blockers in core, went back to the core coder (3eff3f4; 64/64 tests).
+  - The robot-export test-fidelity items went back to the robot-export coder (ff36779).
+  - The tech-lead fixed the contract wording and the spec module status (2c349f2) and recorded the r2 inputs.
+  - Merged into 89bc75f and 5614eea. Full acceptance re-run: 0 warnings; 64/64 tests; Codex probe identical; robot 6/6.
 
 ## State
 
 - In flight: none.
 - Integration: all 3 tasks are merged into `feat/v1-foundations`, and the full acceptance is green.
-- Next move: `/gh-self-review` convergence on `main..feat/v1-foundations`, then deliver the branch.
+- Next move: self-review pass 2 (continue the same reviewer) on the final tree; deliver the branch when it is clean.
 - Blockers and feature-splits: no Git remote, so a PR is not possible (capability). Rounds r2 (app) and r3 (robot runtime, alerts, ship) are later contracts.
 
 ## Decisions made autonomously
@@ -70,3 +75,7 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - **Evidence**: `docs/spikes/m0.md` (toast runs 1–4; DPI 1.5×).
   - **Alternatives rejected**: leaving the spec stale until r2 (r2's coders would rediscover the issue).
 - **Incident (info)**: the toast spike left a per-user notification-settings registry entry for the AUMID `QuotaBot.Spike`. It is harmless, outside the repo, and was not removed by the spike because of its boundary. Reported to Walter.
+- **What**: re-spawned the reviewer on Opus after the configured reviewer model hit its usage-credit limit.
+  - **Why**: per the `roles/reviewer` in-session model-limit fallback.
+  - **Evidence**: HTTP 429 "Fable 5 requires usage credits" on the first spawn.
+  - **Alternatives rejected**: skipping review (forbidden); waiting for credits (stalls delivery).
