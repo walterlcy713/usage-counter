@@ -1,6 +1,6 @@
 # Plan contract: QuotaBot v1, round 3 (Robot, Alerts, Ship)
 
-Product source of truth: [`docs/spec.md`](../docs/spec.md) §4.3–§4.5 and §5, [`docs/bubble-copy.md`](../docs/bubble-copy.md), [`docs/robot-art-brief.md`](../docs/robot-art-brief.md), `docs/settings.md`, `CONTEXT.md`. Builds on r1 (Core) and r2 (App), which are merged into `master`. This is the last v1 round; after it, every milestone M0–M6 in spec §6 is covered.
+Product source of truth: [`docs/spec.md`](../docs/spec.md) §4.3–§4.5 and §5, [`docs/bubble-copy.md`](../docs/bubble-copy.md), [`docs/robot-art-brief.md`](../docs/robot-art-brief.md), `docs/settings.md`, `CONTEXT.md`. Builds on r1 (Core) and r2 (App), which are merged into `master`. This is the last v1 round. After it, every milestone M0–M6 in spec §6 is covered by automated checks, except the interactive M4/M5 checks and the M6 install/release checks. Those are manual items in `docs/releasing.md`.
 
 ## Feature spec
 

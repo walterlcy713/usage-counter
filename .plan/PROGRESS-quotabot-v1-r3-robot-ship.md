@@ -17,10 +17,14 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - build: 0 warnings, 0 errors;
   - tests: Core 77/77, App 143/143;
   - snapshots: 92; inspected `robot-bubble-zh-Hant` and `robot-hover-2x`;
-  - robot smoke 12 s: Bubbles en/zh logged, weekly reminder on the 3rd idle Bubble, "update: not configured", 0 UNHANDLED;
+  - robot smoke 12 s: Bubbles en/zh logged, weekly reminder on the 3rd idle Bubble, "update: not configured", 0 UNHANDLED. Correction: the contract asks for the "not installed" path. A default build has no repo URL, so it logs "not configured". The reviewer proved "not installed" with a scratch build stamped with a repo URL;
   - `--toast-test` (temp settings): "toast shown", with the log in the temp dir;
   - `powershell -File build/pack.ps1 -Version 0.1.0` **without** `-SkipVeloAppCheck`: exit 0, giving `QuotaBot-win-Setup.exe` (78.7 MB), the full nupkg and the portable zip. Setup was not run.
 - Incident (info): the coder's first `--toast-test` run wrote its two log lines to the real `%LOCALAPPDATA%\QuotaBot\logs`. It was fixed so the toast test now logs next to its temp settings. Harmless.
+- 2026-10-05: review pass 1 came back `changes` with 8 blockers.
+  - B1–B5 and part of B8 looped back to app-r3: idle Bubble cut-off, hover Bubble clipped, Mood/Bubble provider set, manifest flags, update balloon. Non-blockers went with them.
+  - B6 (manual checks), B7, the rest of B8 and the separate items looped back to ship: releasing.md, removing the skip flag, the release.yml guard, the README tray rows.
+  - The tech-lead fixed the B6 evidence wording and the contract's M0–M6 claim, and aligned spec §3.3 and CONTEXT Mood with B3.
 
 ## State
 
@@ -58,3 +62,15 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - **Why**: each one is consistent with the spec and bubble-copy rules.
   - **Evidence**: the coder's report; the smoke log.
   - **Alternatives rejected**: none.
+- **What**: B3. Mood and the Bubble use the Providers shown in the widget: Connected and not hidden. Toasts still fire for any Connected Provider.
+  - **Why**: one Provider set for everything the Robot shows. Hiding a Provider is a presentation choice, but a quota alert still matters.
+  - **Evidence**: review pass 1, B3; spec §4.1 ("hidden Providers are omitted").
+  - **Alternatives rejected**: Mood over all Connected Providers (that is the panic-with-10%-text bug).
+- **What**: REVISED "reserved Bubble space". The band is 104 DIP and the Bubble 260 DIP wide, sized for the worst-case 3-line hover summary.
+  - **Why**: the 64 DIP band clipped the hover summary.
+  - **Evidence**: review pass 1, B2 (84.7 DIP measured).
+  - **Alternatives rejected**: a size-to-content band (the Robot would jump when anchored at the top).
+- **What**: REVERSED `-SkipVeloAppCheck`. It is removed.
+  - **Why**: its reason no longer holds, because the App integrates Velopack.
+  - **Evidence**: B8; the tech-lead's pack without the flag succeeded.
+  - **Alternatives rejected**: keeping it as a debug aid (an unused escape hatch).

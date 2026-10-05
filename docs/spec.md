@@ -121,10 +121,10 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
   - A Codex Snapshot older than **60 min** shows ⏳. Its hover text says use on other devices may not be counted.
 - **Strip Window**: the Provider's `five_hour` Window, else its shortest general Window ("What drives Strip and Mood when a Provider has no 5-hour Window?").
 - **Mood**:
-  - Input: the highest Usage among Connected Providers' **real 5-hour Windows**.
+  - Input: the highest Usage among the **real 5-hour Windows** of the Providers shown in the widget (Connected and not hidden in the tray). The Bubble uses the same set. Toasts are about quota, not the widget, so they still fire for any Connected Provider.
   - Below 50%: chill. 50% up to 80%: sweat. 80% and above: panic. These thresholds are fixed.
   - No 5-hour Window anywhere: chill.
-  - No Connected Provider, or no Snapshot yet: sleep.
+  - No shown Provider, or no Snapshot yet: sleep.
 - **Window labels**: `5h`, `Week` (繁中: 5小時, 本週), otherwise a computed length (`3d`). Per-model Windows add a suffix, e.g. `Week · Sonnet`.
 - **Events** (deduplicated per Window):
   - `UsageStep`: crossing each 10% step, any Window.
