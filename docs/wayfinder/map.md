@@ -31,6 +31,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [Does v1 need the statusLine hook at all?](tickets/016-hook-in-v1.md): No. Claude usage polling is the primary Claude source, on by default. The hook moves to v2.
 - [Is shipping v1 unsigned still acceptable?](tickets/012-signing-revisited.md): Yes. v1 ships unsigned, and the README covers SmartScreen and Smart App Control. Post-v1 signing is deferred.
 - [What should Strip and Card look like?](tickets/010-strip-card-look.md): Rings. Strip is one small ring pill per Provider; Card is one ring per Window with label and Reset countdown. Colours are green, amber and red at 50% and 80%.
+- [What should the Robot look like, and what's the art brief?](tickets/009-robot-art-brief.md): "Mecha 96", a chibi mecha with 96×96 strips at 8 fps. Mood shows on the visor face and chest light, and hover ends in a thumbs-up. v1 uses the code-drawn placeholder; the brief is in `docs/robot-art-brief.md`.
 
 ## Not yet specified
 
