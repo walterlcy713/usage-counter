@@ -27,8 +27,9 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "robot-export-"));
 const dirA = tmp();
 exportAll(dirA);
 const read = name => decodePng(fs.readFileSync(path.join(dirA, name)));
-const px = (img, f, x, y) => { const i = (y * img.width + f * 96 + x) * 4; return [...img.pixels.subarray(i, i + 4)]; };
-const frame = (img, f) => { const rows = []; for (let y = 0; y < 96; y++) { const s = (y * img.width + f * 96) * 4; rows.push(Buffer.from(img.pixels.subarray(s, s + 384)).toString("hex")); } return rows.join(""); };
+// Frames are 1-based, as in the contract: frame 1 is the leftmost cell (index 0).
+const px = (img, n, x, y) => { const i = (y * img.width + (n - 1) * 96 + x) * 4; return [...img.pixels.subarray(i, i + 4)]; };
+const frame = (img, n) => { const rows = []; for (let y = 0; y < 96; y++) { const s = (y * img.width + (n - 1) * 96) * 4; rows.push(Buffer.from(img.pixels.subarray(s, s + 384)).toString("hex")); } return rows.join(""); };
 
 test("writes 14 files and the manifest matches the brief", () => {
   const files = fs.readdirSync(dirA).sort();
@@ -39,7 +40,7 @@ test("writes 14 files and the manifest matches the brief", () => {
   assert.equal(text, JSON.stringify(EXPECTED, null, 2) + "\n");
 });
 
-test("every PNG is RGBA, 96 high, 96*frames wide, transparent corners", () => {
+test("every PNG is RGBA, 96 high, 96*frames wide, all four corners transparent in every frame", () => {
   for (const name of fs.readdirSync(dirA).filter(n => n.endsWith(".png"))) {
     const buf = fs.readFileSync(path.join(dirA, name));
     assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
@@ -47,18 +48,20 @@ test("every PNG is RGBA, 96 high, 96*frames wide, transparent corners", () => {
     const frames = EXPECTED.animations[name.replace(/(@.*)?\.png$/, "")].frames;
     assert.deepEqual(decodePngSize(buf), { width: 96 * frames, height: 96 });
     const img = decodePng(buf);
-    for (let f = 0; f < frames; f++) assert.equal(px(img, f, 0, 0)[3], 0, `${name} f${f}`);
+    for (let n = 1; n <= frames; n++) {
+      for (const [x, y] of [[0, 0], [95, 0], [0, 95], [95, 95]]) assert.equal(px(img, n, x, y)[3], 0, `${name} frame ${n} (${x},${y})`);
+    }
   }
 });
 
 test("frame content checks", () => {
   assert.equal(px(read("idle_chill.png"), 1, 48, 36)[3], 255);
   const hover = read("hover.png");
-  assert.notEqual(frame(hover, 3), frame(hover, 0));
+  assert.notEqual(frame(hover, 4), frame(hover, 1));
   const panicHover = read("hover@idle_panic.png");
   assert.notEqual(Buffer.from(panicHover.pixels).toString("hex"), Buffer.from(hover.pixels).toString("hex"));
   const panic = read("idle_panic.png");
-  assert.notEqual(frame(panic, 1), frame(panic, 0));
+  assert.notEqual(frame(panic, 2), frame(panic, 1));
 });
 
 test("export is deterministic", () => {
