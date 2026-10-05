@@ -7,17 +7,19 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
 | Task | Owner | Boundary (files) | Defining test | Status |
 |---|---|---|---|---|
 | core | detritus-coder (Backend) | `src/QuotaBot.Core/**`, `tests/QuotaBot.Core.Tests/**`, `tools/QuotaBot.Probe/**`, `tools/codex-latest.mjs`, `QuotaBot.slnx` | `tests/QuotaBot.Core.Tests` (xunit) | in_progress |
-| robot-export | detritus-coder (Backend/tooling) | `tools/robot-export/**`, `assets/robot/**` | `tools/robot-export/export.test.mjs` | in_progress |
+| robot-export | detritus-coder (Backend/tooling) | `tools/robot-export/**`, `assets/robot/**` | `tools/robot-export/export.test.mjs` | done (dc76cae, merged a5cd4c6) |
 | m0-spikes | detritus-coder (Fullstack/Windows) | `spikes/**`, `docs/spikes/m0.md` | `spikes/widget --selftest` and `spikes/toast` history check | in_progress |
 
 ## Tick log
 
 - 2026-10-05: wrote the contract and partitioned it into 3 fork-safe tasks (disjoint boundaries, no cross-consumption); spawned 3 coders.
 
+- 2026-10-05: robot-export came back green: 6/6 tests and 14 files. Merged into `feat/v1-foundations` (a5cd4c6). The tests re-ran green on the integration branch, and I visually checked `hover@idle_panic.png`.
+
 ## State
 
-- In flight: core, robot-export, m0-spikes.
-- Integration: not started (`feat/v1-foundations` will branch from `main`).
+- In flight: core, m0-spikes.
+- Integration: `feat/v1-foundations` created from `main`; robot-export is merged.
 - Next move: wait for coders; then integrate sequentially in the order core → robot-export → m0-spikes, running the full acceptance after each merge.
 - Blockers and feature-splits: no Git remote, so a PR is not possible (capability). Rounds r2 (app) and r3 (robot runtime, alerts, ship) are later contracts.
 
@@ -39,3 +41,7 @@ Contract: `.plan/quotabot-v1-r1-foundations.md`. Driver: `/forge` (in-process). 
   - **Why**: spec §3.1.
   - **Evidence**: `docs/spec.md` §3.1.
   - **Alternatives rejected**: applying it to Claude (a Claude limit-reset grant could lower Usage within the same Window).
+- **What**: the robot-export acceptance command runs as `node --test "tools/robot-export/*.test.mjs"` instead of `node --test tools/robot-export/`.
+  - **Why**: Node 24 resolves a bare directory argument as a module name and fails.
+  - **Evidence**: the robot-export coder's report (Node v24.18.0, "Cannot find module"); the glob form passes 6/6 on the integration branch.
+  - **Alternatives rejected**: adding a `package.json` test script (more surface for the same check).
