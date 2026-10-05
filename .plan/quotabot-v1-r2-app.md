@@ -43,6 +43,7 @@ Inputs carried from r1 (`.plan/quotabot-v1-r1-foundations.md` → *Feature-split
   - × {dark, light};
   - × {en, zh-Hant};
   - = 56 files named `<scenario>-<view>-<theme>-<lang>.png`.
+  - Later a review added an 8th scenario, `claude-logged-out`, so the renderer now writes 64 files. The 56 named here are a subset.
   - The tech-lead inspects a sample against the Rings prototype (branch `prototype/strip-card`, variant B).
 - [x] `QuotaBot.exe --smoke 20 --settings <temp>\settings.json --no-claude-spawn` runs 20 s against real data and then exits 0. Its log (`<temp>\logs\…`, a log dir redirected next to the settings file in smoke mode) shows:
   - startup;

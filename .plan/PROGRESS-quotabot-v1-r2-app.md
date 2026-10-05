@@ -29,12 +29,13 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - P2-3: the StartupApproved encoding was unverified.
   - P2-1, P2-2 and 6 non-blockers looped back to app. The tech-lead cleared P2-3 with evidence and fixed the docs wording (`docs/settings.md`, spec §5).
 - 2026-10-05: loop-back 2 merged (8be2b06 in fb8983b; indent fix c88266c). Re-run: 0 warnings, Core 77/77, App 88/88, 64 snapshots. The logged-out scenario was checked visually, and the empty test registry parent was removed.
+- 2026-10-05: review pass 3 came back **clean**. I applied its one in-change non-blocker, the contract's snapshot count. Watch item for the first week of real use (spec §8): if a logged-out `/usage` spawn itself writes `.claude.json`, the pause becomes one spawn every 5 minutes. That is bounded and within spec §3.2.
 
 ## State
 
 - In flight: none.
 - Integration: `feat/v1-app` has both tasks merged, and the acceptance is green.
-- Next move: review pass 3 (same reviewer); merge into `master`; then r3.
+- Next move: confirm the doc-only delta with the reviewer; merge into `master`; then r3.
 - Blockers and feature-splits: no remote (capability). r3 is the next contract.
 
 ## Decisions made autonomously
