@@ -1,6 +1,6 @@
-# DRAFT — QuotaBot settings
+# QuotaBot settings
 
-Draft for "What is in the settings file?" (`docs/wayfinder/tickets/018-settings.md`).
+Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings.md`).
 
 ## Location and lifetime
 
@@ -62,7 +62,7 @@ Draft for "What is in the settings file?" (`docs/wayfinder/tickets/018-settings.
 | Check for updates (action) and auto-check | ✓ | ✓ |
 | Claude poll interval, config-dir overrides, log level | — | ✓ |
 
-Edits made in the file apply when QuotaBot next starts, or immediately if QuotaBot watches the file (draft: it does).
+Edits made in the file apply when QuotaBot next starts, or immediately if QuotaBot watches the file (it does).
 
 ## Position
 
@@ -78,8 +78,3 @@ Edits made in the file apply when QuotaBot next starts, or immediately if QuotaB
 - On load, QuotaBot migrates step by step (v1 → v2 → …), backs up the old file as `settings.v1.json` and writes the new one.
 - Unknown keys are kept, so a downgrade doesn't wipe newer settings.
 
-## Open questions (in the chat)
-
-1. Theme default `system` (follow Windows app mode)? This hasn't been decided yet.
-2. Anchor-corner placement instead of raw x/y?
-3. Should the Claude poll interval stay file-only (minimum 5 min), or appear in the tray?

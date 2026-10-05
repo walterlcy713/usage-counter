@@ -3,7 +3,7 @@ id: 017
 title: What does the Robot say?
 labels: [wayfinder:grilling]
 parent: map
-status: open
+status: closed
 assignee: Walter
 blocked_by: []
 ---
@@ -19,4 +19,11 @@ Also: placeholders, selection rules (no immediate repeats), and length limits th
 
 ## Context
 
-Draft for Walter to edit: [`docs/drafts/bubble-copy.md`](../../drafts/bubble-copy.md).
+Draft for Walter to edit: [`docs/bubble-copy.md`](../../bubble-copy.md).
+
+## Resolution
+
+Walter, 2026-10-05: the draft copy is accepted as written. It is now [`docs/bubble-copy.md`](../../bubble-copy.md).
+
+- The 繁中 voice is **written Chinese (書面語)** with a light tone (Q42). A Cantonese voice option is a possible later addition.
+- The +10% event fires for **every Window**, 5-hour and weekly, because weekly Windows don't affect Mood (Q43).

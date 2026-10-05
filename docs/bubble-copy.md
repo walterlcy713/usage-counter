@@ -1,6 +1,6 @@
-# DRAFT — Robot Bubble copy
+# Robot Bubble copy
 
-Draft for "What does the Robot say?" (`docs/wayfinder/tickets/017-bubble-copy.md`). Edit freely. Once settled, this becomes the app's string resources (`en`, `zh-Hant`).
+Settled in "What does the Robot say?" (`docs/wayfinder/tickets/017-bubble-copy.md`). This is the source for the app's string resources (`en`, `zh-Hant`).
 
 ## Voice
 
@@ -40,7 +40,7 @@ Draft for "What does the Robot say?" (`docs/wayfinder/tickets/017-bubble-copy.md
 
 | Event | English | 繁中 |
 |---|---|---|
-| +10% step (any Window) | `{provider} {window} just hit {pct}%.` | `{provider} {window} 剛到 {pct}%。` |
+| +10% step (every Window, 5h and weekly) | `{provider} {window} just hit {pct}%.` | `{provider} {window} 剛到 {pct}%。` |
 | Alert threshold crossed | `Heads up! {provider} {window} passed {threshold}%.` | `注意！{provider} {window} 已超過 {threshold}%。` |
 | Reset | `{provider} {window} reset — fresh quota! 🎉` | `{provider} {window} 已重置，額度回滿！🎉` |
 | Provider newly Connected | `Hi! I can see your {provider} usage now.` | `你好！我現在看得到你的 {provider} 用量了。` |
@@ -82,7 +82,3 @@ Draft for "What does the Robot say?" (`docs/wayfinder/tickets/017-bubble-copy.md
 | `This week: {provider} {pct}% used, resets {resetAt}.` | `本週：{provider} 已用 {pct}%，{resetAt} 重置。` |
 | `Weekly {provider} is at {pct}% — pace yourself.` *(when ≥ 70%)* | `{provider} 本週已用 {pct}%，留意節奏。` |
 
-## Open questions (in the chat)
-
-1. 繁中 voice: written Chinese (書面語) or colloquial Cantonese (廣東話)?
-2. Fire the +10% event for weekly Windows too, or only the 5-hour Window?

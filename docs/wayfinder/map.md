@@ -32,6 +32,8 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [Is shipping v1 unsigned still acceptable?](tickets/012-signing-revisited.md): Yes. v1 ships unsigned, and the README covers SmartScreen and Smart App Control. Post-v1 signing is deferred.
 - [What should Strip and Card look like?](tickets/010-strip-card-look.md): Rings. Strip is one small ring pill per Provider; Card is one ring per Window with label and Reset countdown. Colours are green, amber and red at 50% and 80%.
 - [What should the Robot look like, and what's the art brief?](tickets/009-robot-art-brief.md): "Mecha 96", a chibi mecha with 96×96 strips at 8 fps. Mood shows on the visor face and chest light, and hover ends in a thumbs-up. v1 uses the code-drawn placeholder; the brief is in `docs/robot-art-brief.md`.
+- [What does the Robot say?](tickets/017-bubble-copy.md): Copy is in `docs/bubble-copy.md`. 繁中 is written Chinese, and the +10% event fires for every Window.
+- [What is in the settings file?](tickets/018-settings.md): Schema is in `docs/settings.md`. Theme follows Windows, placement is anchor corner plus offset, and the Claude poll interval is file-only.
 
 ## Not yet specified
 
