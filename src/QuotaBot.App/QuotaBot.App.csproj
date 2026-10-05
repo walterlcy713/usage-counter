@@ -10,7 +10,19 @@
     <RootNamespace>QuotaBot.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>en;zh-Hant</SatelliteResourceLanguages>
+    <StartupObject>QuotaBot.App.Program</StartupObject>
+    <!-- build/pack.ps1 overrides with -p:Version=X.Y.Z -->
+    <Version>0.0.0-dev</Version>
+    <!-- The GitHub repo the updater checks; CI stamps it with -p:QuotaBotRepoUrl=... Empty = updates not configured. -->
+    <QuotaBotRepoUrl Condition="'$(QuotaBotRepoUrl)' == ''"></QuotaBotRepoUrl>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Velopack needs a custom Main (Program.cs), so App.xaml is a plain Page. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <AssemblyMetadata Include="QuotaBotRepoUrl" Value="$(QuotaBotRepoUrl)" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="QuotaBot.App.Tests" />

@@ -35,7 +35,11 @@ public sealed class VelopackUpdater(string repoUrl) : IUpdater
     public Task DownloadUpdatesAsync() =>
         _pending is null ? Task.CompletedTask : _manager.DownloadUpdatesAsync(_pending);
 
-    public void ApplyUpdatesAndRestart() => _manager.ApplyUpdatesAndRestart(_pending);
+    public void ApplyUpdatesAndRestart()
+    {
+        if (_pending is not null)
+            _manager.ApplyUpdatesAndRestart(_pending.TargetFullRelease);
+    }
 }
 
 public enum UpdateState { NotConfigured, NotInstalled, Idle, Checking, UpToDate, Downloading, ReadyToRestart, Failed }
