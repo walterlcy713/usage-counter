@@ -21,6 +21,9 @@ public sealed class Loc : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>The resolved language: <c>en</c> or <c>zh-Hant</c>.</summary>
+    public string Language { get; private set; } = "en";
+
     public string this[string key] => Resources.GetString(key, _culture) ?? key;
 
     public string Format(string key, params object[] args) =>
@@ -29,6 +32,7 @@ public sealed class Loc : INotifyPropertyChanged
     public void SetLanguage(string setting)
     {
         var language = Resolve(setting, CultureInfo.CurrentUICulture);
+        Language = language;
         _culture = language == "zh-Hant" ? new CultureInfo("zh-Hant") : CultureInfo.InvariantCulture;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
     }

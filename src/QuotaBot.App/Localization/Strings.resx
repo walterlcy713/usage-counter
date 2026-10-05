@@ -56,4 +56,32 @@
   <data name="StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
   <data name="CheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="BubbleHoverLine" xml:space="preserve"><value>{0} {1} {2}% · resets in {3}</value></data>
+  <data name="BubbleHoverFresh" xml:space="preserve"><value>{0} {1} fresh — 0%</value></data>
+  <data name="BubbleHoverCodexStale" xml:space="preserve"><value>Codex seen {0} ago — other devices may be missing</value></data>
+  <data name="BubbleStep" xml:space="preserve"><value>{0} {1} just hit {2}%.</value></data>
+  <data name="BubbleAlert" xml:space="preserve"><value>Heads up! {0} {1} passed {2}%.</value></data>
+  <data name="BubbleReset" xml:space="preserve"><value>{0} {1} reset — fresh quota! 🎉</value></data>
+  <data name="BubbleConnected" xml:space="preserve"><value>Hi! I can see your {0} usage now.</value></data>
+  <data name="BubbleLoggedOut" xml:space="preserve"><value>Claude Code looks logged out — run /login.</value></data>
+  <data name="BubbleNoData" xml:space="preserve"><value>Zzz… wake me when you use Claude or Codex.</value></data>
+  <data name="BubbleChill1" xml:space="preserve"><value>All good — {0} {1} at {2}%.</value></data>
+  <data name="BubbleChill2" xml:space="preserve"><value>Plenty of room. Go build something!</value></data>
+  <data name="BubbleChill3" xml:space="preserve"><value>Cruising along. I'll keep watch.</value></data>
+  <data name="BubbleChill4" xml:space="preserve"><value>Good pace. Stretch break?</value></data>
+  <data name="BubbleSweat1" xml:space="preserve"><value>Getting warm: {0} {1} {2}%.</value></data>
+  <data name="BubbleSweat2" xml:space="preserve"><value>Past halfway — resets in {0}.</value></data>
+  <data name="BubbleSweat3" xml:space="preserve"><value>Maybe batch the small asks?</value></data>
+  <data name="BubbleSweatOther" xml:space="preserve"><value>{0} has room if you need it.</value></data>
+  <data name="BubblePanic1" xml:space="preserve"><value>Running hot! {0}% — resets in {1}.</value></data>
+  <data name="BubblePanic2" xml:space="preserve"><value>Save the big tasks for after {0}?</value></data>
+  <data name="BubblePanicOther" xml:space="preserve"><value>Switch to {0} for a bit?</value></data>
+  <data name="BubbleWeekly" xml:space="preserve"><value>This week: {0} {1}% used, resets {2}.</value></data>
+  <data name="BubbleWeeklyPace" xml:space="preserve"><value>Weekly {0} is at {1}% — pace yourself.</value></data>
+  <data name="UpdatesNotConfigured" xml:space="preserve"><value>Updates not configured</value></data>
+  <data name="UpdateUpToDate" xml:space="preserve"><value>QuotaBot is up to date.</value></data>
+  <data name="UpdateReady" xml:space="preserve"><value>Update {0} is ready — restart to update.</value></data>
+  <data name="UpdateNotInstalled" xml:space="preserve"><value>Updates only work in the installed app.</value></data>
+  <data name="UpdateFailed" xml:space="preserve"><value>Update check failed.</value></data>
+  <data name="RestartToUpdate" xml:space="preserve"><value>Restart to update (v{0})</value></data>
 </root>
