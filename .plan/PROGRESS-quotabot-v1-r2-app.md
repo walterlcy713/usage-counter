@@ -28,12 +28,13 @@ Contract: `.plan/quotabot-v1-r2-app.md`. Driver: `/forge` (in-process). Delivery
   - P2-2: spawns were unbounded while logged out.
   - P2-3: the StartupApproved encoding was unverified.
   - P2-1, P2-2 and 6 non-blockers looped back to app. The tech-lead cleared P2-3 with evidence and fixed the docs wording (`docs/settings.md`, spec §5).
+- 2026-10-05: loop-back 2 merged (8be2b06 in fb8983b; indent fix c88266c). Re-run: 0 warnings, Core 77/77, App 88/88, 64 snapshots. The logged-out scenario was checked visually, and the empty test registry parent was removed.
 
 ## State
 
 - In flight: none.
 - Integration: `feat/v1-app` has both tasks merged, and the acceptance is green.
-- Next move: review pass 2 (same reviewer); merge into `master`; then r3.
+- Next move: review pass 3 (same reviewer); merge into `master`; then r3.
 - Blockers and feature-splits: no remote (capability). r3 is the next contract.
 
 ## Decisions made autonomously
