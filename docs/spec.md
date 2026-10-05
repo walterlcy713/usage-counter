@@ -43,9 +43,9 @@ QuotaBot.slnx
 ├─ src/QuotaBot.Core        net10.0 class library, no UI and no Windows-only APIs
 │   ├─ Usage/               Snapshot, Window, Provider, SnapshotSource   (exists)
 │   ├─ Claude/              Claude usage polling                         (exists, see §3.2)
-│   ├─ Codex/               Codex rollout reader                         (to build, §3.1)
-│   ├─ Tracking/            per-Provider state, Reset handling, events   (to build, §3.3)
-│   └─ Settings/            schema v1, load/save/migrate                 (to build, docs/settings.md)
+│   ├─ Codex/               Codex rollout reader                         (exists, r1, §3.1)
+│   ├─ Tracking/            per-Provider state, Reset handling, events   (exists, r1, §3.3)
+│   └─ Settings/            schema v1, load/save/migrate                 (exists, r1, docs/settings.md)
 ├─ src/QuotaBot.App         net10.0-windows WPF exe: windows, Views, tray, toasts, Robot runtime
 ├─ tests/QuotaBot.Core.Tests
 └─ tools/QuotaBot.Probe     headless soak runner                         (exists)
@@ -71,7 +71,7 @@ QuotaBot.slnx
 
 ## 3. Data
 
-### 3.1 Codex source (to build)
+### 3.1 Codex source (exists in `src/QuotaBot.Core/Codex`)
 
 Source: "What are the semantics of Codex's rate_limits?"
 
@@ -113,7 +113,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
 - **Windows shown**: `five_hour`, `seven_day`, `seven_day_sonnet` and `seven_day_opus` when present. The last two are per-model and appear in Card only.
 - **Logging**: every poll logs its decision, outcome, duration and `loggedIn`, so a logout can be found later. #95822 is still open upstream.
 
-### 3.3 Tracking rules (to build)
+### 3.3 Tracking rules (exists in `src/QuotaBot.Core/Tracking`)
 
 - **Reset**: a Window whose `resetsAt` is in the past displays **0%** with the label "reset". The next Snapshot replaces it ("Should old Snapshots be marked Stale after all?").
 - **No greying by age**:

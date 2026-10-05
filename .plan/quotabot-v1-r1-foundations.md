@@ -30,7 +30,7 @@ Source of truth for product behaviour: [`docs/spec.md`](../docs/spec.md), plus `
   - the 9 base strips `assets/robot/{idle_chill,idle_sweat,idle_panic,sleep,hover,click,talk,celebrate,alert}.png`, rendered in the chill Mood except the three idles and `sleep`;
   - the 4 Mood variants `assets/robot/{hover,talk}@{idle_sweat,idle_panic}.png`;
   - `assets/robot/robot.json`, whose values match `docs/robot-art-brief.md` §1.
-- [x] `node --test tools/robot-export/` passes. It asserts:
+- [x] `node --test "tools/robot-export/*.test.mjs"` passes. (The original wording, `node --test tools/robot-export/`, fails on Node 24, which reads a bare directory as a module name; see the ledger.) It asserts:
   - PNG dimensions are 96 × (96·frames);
   - RGBA colour type;
   - transparent corner pixels;
@@ -80,5 +80,9 @@ Source of truth for product behaviour: [`docs/spec.md`](../docs/spec.md), plus `
 
 ## Feature-splits and blockers
 
+- **Inputs the r2 contract must name**:
+  - `CodexSource`, `UsageTracker`, `SettingsStore`/`AppSettings` and `AppPaths` (r1 APIs that have only test callers so far);
+  - wiring `settings.advanced.claudeConfigDir` into `ClaudePaths` and the `/usage` child environment (r1 has no override hook);
+  - spec §6 M0's unmeasured GPU, integrated-graphics and mixed-DPI checks, which move to M4 acceptance.
 - **Next contracts** (not this round): `quotabot-v1-r2-app` (M2 shell, tray, settings wiring, i18n, M3 Strip/Card) and `quotabot-v1-r3-robot-ship` (M4 runtime, M5 Alerts, M6 Velopack/CI/README). Each is written after this round merges.
 - **Delivery**: there is no Git remote, so a PR cannot be opened. This is a capability limit, not a decision. Delivery mode is `branch`: the integrated result lands on `feat/v1-foundations` for Walter to merge, and opening a PR waits until the GitHub repo exists.
