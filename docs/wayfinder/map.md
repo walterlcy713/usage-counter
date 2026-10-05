@@ -34,12 +34,12 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What should the Robot look like, and what's the art brief?](tickets/009-robot-art-brief.md): "Mecha 96", a chibi mecha with 96×96 strips at 8 fps. Mood shows on the visor face and chest light, and hover ends in a thumbs-up. v1 uses the code-drawn placeholder; the brief is in `docs/robot-art-brief.md`.
 - [What does the Robot say?](tickets/017-bubble-copy.md): Copy is in `docs/bubble-copy.md`. 繁中 is written Chinese, and the +10% event fires for every Window.
 - [What is in the settings file?](tickets/018-settings.md): Schema is in `docs/settings.md`. Theme follows Windows, placement is anchor corner plus offset, and the Claude poll interval is file-only.
+- [Assemble the hand-off spec](tickets/019-spec-assembly.md): `docs/spec.md`, with milestones M0–M6 and acceptance checks. §7 lists the defaults awaiting confirmation.
 
 ## Not yet specified
 
-- **Toast / transparency spike**: confirm plain WinRT toasts and the transparent-window render cost on real hardware before the build commits. Possibly a task ticket once the Strip/Card and Robot prototypes exist.
-- **Post-v1 code signing**: SignPath Foundation (free, but the publisher shown is "SignPath Foundation" and it needs a CI build) versus alternatives. Revisit once v1 has shipped; the terms are in "Is shipping v1 unsigned still acceptable?".
-- **Spec assembly**: the final step that rolls every resolved ticket into the hand-off spec document.
+_Nothing left. The destination is reached: see `docs/spec.md`._
+
 
 ## Out of scope
 
@@ -48,5 +48,5 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - Mac/Linux UI. The data layer stays portable, but no UI is built for those platforms.
 - Token counts and cost display.
 - QuotaBot calling usage APIs itself: OAuth endpoints, claude.ai, `wham/usage`, browser cookies. The only exception is indirect use through Claude Code's `/usage`; see "Does v1 need the statusLine hook at all?".
-- Code signing in v1.
+- Code signing in v1. Post-v1 signing (SignPath Foundation, which is free but shows "SignPath Foundation" as publisher and needs a CI build, versus alternatives) is a separate effort after release; the terms are in "Is shipping v1 unsigned still acceptable?".
 - [Where does the Claude hook live, and how do Connect and Disconnect handle drift?](tickets/013-hook-lifecycle.md): the statusLine hook was removed from v1 by "Does v1 need the statusLine hook at all?". It is a v2 candidate.
