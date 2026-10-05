@@ -14,6 +14,26 @@ public sealed class StartupShortcutTests : IDisposable
     {
         Directory.Delete(_folder, recursive: true);
         Registry.CurrentUser.DeleteSubKeyTree(_keyPath, throwOnMissingSubKey: false);
+        DeleteParentIfEmpty();
+    }
+
+    /// <summary>Removes <c>Software\QuotaBotTests</c> once no test key or value is left in it.</summary>
+    private static void DeleteParentIfEmpty()
+    {
+        const string parent = @"Software\QuotaBotTests";
+        using (var key = Registry.CurrentUser.OpenSubKey(parent))
+        {
+            if (key is null || key.SubKeyCount > 0 || key.ValueCount > 0)
+                return;
+        }
+        try
+        {
+            Registry.CurrentUser.DeleteSubKey(parent, throwOnMissingSubKey: false);
+        }
+        catch (InvalidOperationException)
+        {
+            // A parallel test added a subkey in between; it will clean up after itself.
+        }
     }
 
     private StartupShortcut Make() => new(_folder, Environment.ProcessPath!, _keyPath);

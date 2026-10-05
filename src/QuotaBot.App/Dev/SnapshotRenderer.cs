@@ -25,7 +25,8 @@ internal static class SnapshotRenderer
 
     private sealed record Win(string Id, double Used, TimeSpan ResetIn);
 
-    private sealed record Scenario(string Name, TimeSpan ClaudeAgo, Win[] Claude, TimeSpan CodexAgo, Win[]? Codex);
+    /// <param name="Claude">Null: Claude Code is Connected but logged out with no Snapshot (notice-only block).</param>
+    private sealed record Scenario(string Name, TimeSpan ClaudeAgo, Win[]? Claude, TimeSpan CodexAgo, Win[]? Codex);
 
     private static TimeSpan M(int minutes) => TimeSpan.FromMinutes(minutes);
     private static TimeSpan H(int hours, int minutes = 0) => new(hours, minutes, 0);
@@ -48,6 +49,8 @@ internal static class SnapshotRenderer
         new("claude-only-max", M(7),
             [new("five_hour", 48, H(3)), new("seven_day", 61, D(2, 6)), new("seven_day_sonnet", 72, D(2, 6))],
             TimeSpan.Zero, null),
+        new("claude-logged-out", TimeSpan.Zero, null,
+            M(12), [new("five_hour", 13, H(4, 10)), new("seven_day", 4, D(6))]),
     ];
 
     public static int Render(string outputDir)
@@ -61,7 +64,8 @@ internal static class SnapshotRenderer
             {
                 var loc = new Loc();
                 loc.SetLanguage(lang);
-                var providers = ProviderVm.Build(loc, views, Now);
+                var providers = ProviderVm.Build(loc, views, Now,
+                    noticeOnly: scenario.Claude is null ? [Provider.ClaudeCode] : null);
                 foreach (var view in new[] { View.Strip, View.Card })
                 {
                     foreach (var dark in new[] { true, false })
@@ -81,8 +85,11 @@ internal static class SnapshotRenderer
     private static IReadOnlyList<ProviderView> Views(Scenario scenario)
     {
         var tracker = new UsageTracker(90);
-        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now - scenario.ClaudeAgo, SnapshotSource.ClaudeUsageCache,
-            scenario.Claude.Select(w => new Window(w.Id, w.Used, Now + w.ResetIn, Window.KnownLength(w.Id))).ToList()), Now);
+        if (scenario.Claude is { } claude)
+        {
+            tracker.Apply(new Snapshot(Provider.ClaudeCode, Now - scenario.ClaudeAgo, SnapshotSource.ClaudeUsageCache,
+                claude.Select(w => new Window(w.Id, w.Used, Now + w.ResetIn, Window.KnownLength(w.Id))).ToList()), Now);
+        }
         if (scenario.Codex is { } codex)
         {
             tracker.Apply(new Snapshot(Provider.Codex, Now - scenario.CodexAgo, SnapshotSource.CodexRollout,

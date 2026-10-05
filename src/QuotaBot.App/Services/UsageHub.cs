@@ -143,11 +143,22 @@ public sealed class UsageHub : IDisposable
             ct => _noClaudeSpawn ? Task.Run(() => CacheOnly(stateFile), ct) : Task.Run(() => poller.PollAsync(DateTimeOffset.Now, ct), ct),
             () => ClaudeUsageCache.Read(stateFile),
             ct => timer.WaitForNextTickAsync(ct).AsTask(),
-            () => DateTimeOffset.Now);
-        loop.Polled += (report, account) =>
+            () => DateTimeOffset.Now,
+            ClaudePollLoop.MinGap(interval),
+            (wait, ct) => Task.Delay(wait, ct));
+        loop.Polled += (report, account, duration) =>
         {
             if (!cts.IsCancellationRequested)
-                OnClaudePolled(report, account);
+                OnClaudePolled(report, account, duration);
+        };
+        loop.Resumed += () =>
+        {
+            if (cts.IsCancellationRequested)
+                return;
+            Log.Info("claude logout pause ended; polling resumed");
+            _claudeLoggedOut = false;
+            UpdateClaudeConnected();
+            Updated?.Invoke();
         };
         WatchStateFile(stateFile, loop);
         Log.Info($"claude polling started: state={stateFile} every={config.ClaudePollMinutes}m spawn={!_noClaudeSpawn} cli={_claudeCliFound}");
@@ -210,11 +221,11 @@ public sealed class UsageHub : IDisposable
         }
     }
 
-    private void OnClaudePolled(PollReport report, string? account)
+    private void OnClaudePolled(PollReport report, string? account, TimeSpan duration)
     {
         var outcome = report.Command?.Outcome;
         Log.Info($"claude poll: decision={report.Decision} outcome={outcome?.ToString() ?? "-"} " +
-            $"seconds={(report.Command?.Duration.TotalSeconds ?? 0).ToString("0.00", CultureInfo.InvariantCulture)} " +
+            $"seconds={duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} " +
             $"loggedIn={account is not null} snapshot={Describe(report.Snapshot)}");
 
         _claudeAccount = account;
