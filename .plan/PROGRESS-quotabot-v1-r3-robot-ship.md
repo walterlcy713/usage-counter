@@ -36,12 +36,13 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - N-B2: `bubble-copy.md` named the stale Provider set. Fixed by the tech-lead.
   - Non-blocker: `release.yml` `gh` failures were masked. Looped back to ship.
   The pass-2 attempt was first cut off by a session rate limit and then retried.
+- 2026-10-06: loop-back 2 merged: ship 3263a14 (a3d7fae) and app-r3 4499c4e. Re-run: 0 warnings; Core 77/77, App 167/167; robot smoke clean.
 
 ## State
 
 - In flight: none.
 - Integration: both tasks are merged, and the acceptance is green.
-- Next move: self-review loop, merge into `master`, then the final report to Walter.
+- Next move: review pass 3; merge into `master`; final report to Walter.
 - Blockers and feature-splits: no remote, so the release run and the clean-account install are manual checks for Walter (`docs/releasing.md`).
 
 ## Decisions made autonomously
