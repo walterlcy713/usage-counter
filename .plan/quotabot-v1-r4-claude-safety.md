@@ -28,7 +28,7 @@ Driving decision: `docs/wayfinder/tickets/020-claude-polling-after-logout.md`, d
 
 ## Acceptance criteria
 
-- [ ] `dotnet build QuotaBot.slnx -c Release`: 0 warnings, 0 errors. `dotnet test QuotaBot.slnx -c Release`: all pass. New tests cover:
+- [x] `dotnet build QuotaBot.slnx -c Release`: 0 warnings, 0 errors. `dotnet test QuotaBot.slnx -c Release`: all pass. New tests cover:
   - **Core:**
     - `ClaudeAuthStatus` parsing (loggedIn true / false / garbage / timeout → unknown);
     - the poller's pre-check (signed out → no spawn, a new decision value);
@@ -41,19 +41,19 @@ Driving decision: `docs/wayfinder/tickets/020-claude-polling-after-logout.md`, d
     - consent flow: Cancel leaves polling off; Turn on sets polling and consent;
     - auto-disable on the post-check;
     - resx parity for every bubble-copy §4 line, in both languages.
-- [ ] `--render-snapshots` adds these PNGs:
+- [x] `--render-snapshots` adds these PNGs:
   - `claude-stale-hint-card-<theme>-<lang>.png` and `claude-stale-hint-strip-<theme>-<lang>.png` (polling off, Snapshot 5 h old);
   - `claude-no-data-card-<theme>-<lang>.png`;
   - `consent-dialog-<lang>.png`;
   - `robot-polling-hint-<lang>.png`.
   - The tech-lead inspects them.
-- [ ] `QuotaBot.exe --smoke 12 --settings <temp> --view card` with a fresh temp settings file and **no** `--no-claude-spawn` flag:
+- [x] `QuotaBot.exe --smoke 12 --settings <temp> --view card` with a fresh temp settings file and **no** `--no-claude-spawn` flag:
   - spawns no `claude` process, because polling is off by default (verify via the log and a process check);
   - the log shows Claude Connected from the cache, the stale hint condition, and the intro balloon shown once;
   - a second run with the same settings does not show the intro again.
-- [ ] Migration smoke: copy a v1 settings file with `polling: true` to temp, start `--smoke 5`, and confirm the file is now v2 with `polling: false` and that `settings.v1.json` exists.
-- [ ] No test or smoke run spawns a real `claude -p "/usage"`. Fakes are used for the command and the auth status. The real `claude auth status` may run, because it is local.
-- [ ] Docs are consistent: spec §3.2, settings.md, bubble-copy §4, CONTEXT and README (already updated by the tech-lead) match the implementation. Any divergence is fixed in code, or raised.
+- [x] Migration smoke: copy a v1 settings file with `polling: true` to temp, start `--smoke 5`, and confirm the file is now v2 with `polling: false` and that `settings.v1.json` exists.
+- [x] No test or smoke run spawns a real `claude -p "/usage"`. Fakes are used for the command and the auth status. The real `claude auth status` may run, because it is local.
+- [x] Docs are consistent: spec §3.2, settings.md, bubble-copy §4, CONTEXT and README (already updated by the tech-lead) match the implementation. Any divergence is fixed in code, or raised.
 
 ## Surroundings survey
 
