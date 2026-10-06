@@ -17,13 +17,14 @@ public static class ClaudeUsageCache
     // Only Windows whose meaning is known; the payload also carries codenamed keys.
     private static readonly string[] KnownWindows = ["five_hour", "seven_day", "seven_day_sonnet", "seven_day_opus"];
 
+    // The fetchedAtMs range DateTimeOffset can represent; anything outside is treated as no Snapshot.
+    private static readonly long MinUnixMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+    private static readonly long MaxUnixMs = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+
     /// <summary>
     /// The cache-only source (decision 020): the cached Usage at any age, no age filter. Null when the file
     /// is unreadable right now (locked, or half-written by Claude Code); the caller tries again later.
     /// </summary>
-    private static readonly long MinUnixMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
-    private static readonly long MaxUnixMs = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
-
     public static ClaudeUsageCacheState? TryRead(string stateFile)
     {
         try
