@@ -170,7 +170,8 @@ public sealed class UsageHub : IDisposable
             Log.Info(config.Polling
                 ? "claude polling stays off for this session after an unexpected model call"
                 : "claude usage polling is off: cache only, no process is spawned");
-            UpdateClaudeConnected();
+            if (_cacheReadLogged) // before the first cache read the account is simply not known yet
+                UpdateClaudeConnected();
             return;
         }
 
