@@ -36,11 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "$(gh release list --repo ${{ github.repository }} --limit 1)" ]; then
-            echo "has_release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_release=false" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          out=$(gh release list --repo "${{ github.repository }}" --limit 1)
+          if [ -n "$out" ]; then echo "has_release=true" >> "$GITHUB_OUTPUT"; else echo "has_release=false" >> "$GITHUB_OUTPUT"; fi
 
       # Fetches the previous release so vpk can build a delta package.
       # Skipped on the very first release (nothing to download yet).
