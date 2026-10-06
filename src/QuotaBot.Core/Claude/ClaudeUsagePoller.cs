@@ -155,6 +155,10 @@ public sealed class ClaudeUsagePoller(
                 Outcome = UsageCommandOutcome.SignedOutDuringPoll,
                 Detail = $"command outcome {result.Outcome}{(result.Detail is null ? "" : ": " + result.Detail)}",
             };
+            // Removed while the gate is still held, so a waiting poll's signed-out pre-check is a plain
+            // CliSignedOut rather than a second SignedOutDuringPoll (one auto-disable, one toast). The report
+            // itself carries the sign-out to the handler.
+            ClaudeSpawnMarker.Delete(inflightMarker);
         }
         else if (authAfter == AuthState.SignedIn)
         {
