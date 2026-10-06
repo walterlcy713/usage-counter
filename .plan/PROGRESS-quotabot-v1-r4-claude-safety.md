@@ -34,6 +34,7 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - tests: Core 116/116, App 208/208;
   - smoke: default-off plus a marker with polling off, both without `--no-claude-spawn`. 0 new claude.exe, 0 auth-status lines, and the marker was kept.
 - 2026-10-07: confirmation pass 4 came back **clean**. The 3 small in-change items were fixed by the coder in f599eaf and merged: paused notice after a toggle, no misleading WARN, a single auto-disable. Re-run: 0 warnings; Core 117/117, App 210/210; default-off smoke spawned 0 new claude.exe.
+- 2026-10-07: the final confirmation found that deleting the marker inside the gate (an item suggested by the reviewer) reopened the exit window. It was reverted to marker-until-handled, with a static `SignOutReported` flag preventing the double auto-disable (3f0c6be, merged). Re-run: 0 warnings; Core 118/118, App 210/210; default-off smoke spawned 0 new claude.exe.
 
 ## State
 
@@ -93,6 +94,10 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Why**: each pass found a different, newly introduced finding rather than a persisting one, and this round's purpose is safety.
   - **Evidence**: pass 1 (post-check skippable), pass 2 (overlap and throw), pass 3 (marker check while off).
   - **Alternatives rejected**: shipping with a known broken promise.
+- **What**: keep the in-flight marker until the hub has handled the sign-out, and use an in-memory flag (`SignOutReported`) to stop a second auto-disable.
+  - **Why**: the safety guarantee (the auto-disable survives an exit mid-hop) outranks a cosmetic duplicate toast.
+  - **Evidence**: final confirmation blocker (`ClaudeUsagePoller.cs:158-161`).
+  - **Alternatives rejected**: deleting the marker in the gate (reopens the window); accepting the duplicate toast (avoidable at low cost).
 
 ## Incidents
 
