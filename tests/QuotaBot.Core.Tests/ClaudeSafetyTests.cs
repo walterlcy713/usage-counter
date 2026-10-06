@@ -407,6 +407,22 @@ public sealed class ClaudeSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_signed_out_pre_checks_with_a_marker_report_the_sign_out_once()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, ClaudeSpawnMarker.FileName);
+        File.WriteAllText(marker, "2026-10-07T11:00:00+08:00");
+        var ok = new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null);
+        ClaudeUsagePoller Make() => new(StateFile, _ => Task.FromResult(ok), _ => Task.FromResult(AuthState.SignedOut),
+            TimeSpan.FromMinutes(15), () => true, marker);
+
+        var reports = await Task.WhenAll(Make().PollAsync(Now, CancellationToken.None), Make().PollAsync(Now, CancellationToken.None));
+
+        Assert.Single(reports, r => r.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll);
+        Assert.Single(reports, r => r.Decision == PollDecision.CliSignedOut && r.Command is null);
+    }
+
+    [Fact]
     public async Task After_acknowledging_a_sign_out_a_new_marker_counts_again()
     {
         WriteState(Now.AddHours(-5));

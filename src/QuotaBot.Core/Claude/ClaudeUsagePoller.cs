@@ -128,6 +128,7 @@ public sealed class ClaudeUsagePoller(
             // sign-out during that poll. The marker stays for the handler to remove after the auto-disable.
             var signedOut = new UsageCommandResult(UsageCommandOutcome.SignedOutDuringPoll, null, TimeSpan.Zero, [],
                 "pre-check signed out with claude-spawn-inflight present");
+            Volatile.Write(ref _signOutReported, 1); // a waiting poll on this route reports plain CliSignedOut
             return new PollReport(PollDecision.CliSignedOut, cacheAge, signedOut, before.Cached, authBefore);
         }
         if (authBefore == AuthState.SignedOut)
