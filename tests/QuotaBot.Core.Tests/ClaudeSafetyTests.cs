@@ -1,0 +1,193 @@
+using QuotaBot.Core.Claude;
+using QuotaBot.Core.Usage;
+
+namespace QuotaBot.Core.Tests;
+
+/// <summary>Decision 020: the auth pre-check and post-check around a spawn, and the cache-only read.</summary>
+public sealed class ClaudeSafetyTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "quotabot-tests", Guid.NewGuid().ToString("N"));
+    private string StateFile => Path.Combine(_dir, ".claude.json");
+    private static readonly DateTimeOffset Now = new(2026, 10, 7, 12, 0, 0, TimeSpan.FromHours(8));
+
+    public ClaudeSafetyTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private void WriteState(DateTimeOffset? fetchedAt, string account = "u1")
+    {
+        var cache = fetchedAt is { } at
+            ? ", \"cachedUsageUtilization\": {\"accountUuid\": \"" + account + "\", \"fetchedAtMs\": " + at.ToUnixTimeMilliseconds()
+                + ", \"utilization\": {\"five_hour\": {\"utilization\": 7}}}"
+            : "";
+        File.WriteAllText(StateFile, "{\"oauthAccount\": {\"accountUuid\": \"" + account + "\"}" + cache + "}");
+    }
+
+    // ---------------- auth status parsing ----------------
+
+    [Theory]
+    [InlineData(0, """{"loggedIn": true, "authMethod": "claude.ai"}""", AuthState.SignedIn)]
+    [InlineData(1, """{"loggedIn": false, "authMethod": "none"}""", AuthState.SignedOut)]
+    [InlineData(0, """{"loggedIn": false}""", AuthState.SignedOut)]
+    [InlineData(0, "garbage", AuthState.Unknown)]
+    [InlineData(0, "", AuthState.Unknown)]
+    [InlineData(0, """{"loggedIn": "yes"}""", AuthState.Unknown)]
+    [InlineData(0, """[true]""", AuthState.Unknown)]
+    [InlineData(2, "crashed", AuthState.Unknown)]
+    [InlineData(1, """{"loggedIn": true}""", AuthState.Unknown)]
+    public void Auth_status_output_is_parsed(int exitCode, string stdout, AuthState expected) =>
+        Assert.Equal(expected, ClaudeAuthStatus.Parse(exitCode, stdout));
+
+    [Fact]
+    public async Task Auth_status_timeout_and_missing_cli_are_unknown()
+    {
+        Assert.Equal(AuthState.Unknown, ClaudeAuthStatus.Parse(null, """{"loggedIn": true}"""));
+        var missing = Path.Combine(_dir, "no-such-claude.exe");
+        Assert.Equal(AuthState.Unknown,
+            await ClaudeAuthStatus.CheckAsync(missing, null, TimeSpan.FromSeconds(1), CancellationToken.None));
+    }
+
+    // ---------------- poller ----------------
+
+    private sealed class Fakes
+    {
+        public int Spawns;
+        public int AuthChecks;
+        public Queue<AuthState> Auth = new();
+        public UsageCommandResult Result = new(UsageCommandOutcome.Ok, 0, TimeSpan.FromSeconds(1),
+            [new Window("five_hour", 9, null, 300)], null);
+        public Action? DuringSpawn;
+        public bool CliAvailable = true;
+
+        public ClaudeUsagePoller Poller(string stateFile) => new(stateFile,
+            _ => { Spawns++; DuringSpawn?.Invoke(); return Task.FromResult(Result); },
+            _ => { AuthChecks++; return Task.FromResult(Auth.Dequeue()); },
+            TimeSpan.FromMinutes(15),
+            () => CliAvailable);
+    }
+
+    [Fact]
+    public async Task Signed_out_pre_check_does_not_spawn()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.SignedOut]) };
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.CliSignedOut, report.Decision);
+        Assert.Equal(0, fakes.Spawns);
+        Assert.Null(report.Command);
+        Assert.Equal(AuthState.SignedOut, report.AuthBefore);
+    }
+
+    [Fact]
+    public async Task Unknown_pre_check_does_not_spawn()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.Unknown]) };
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.AuthUnknown, report.Decision);
+        Assert.Equal(0, fakes.Spawns);
+    }
+
+    [Fact]
+    public async Task Fresh_cache_needs_no_auth_check()
+    {
+        WriteState(Now.AddMinutes(-3));
+        var fakes = new Fakes();
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.UsedCache, report.Decision);
+        Assert.Equal(0, fakes.AuthChecks);
+        Assert.Equal(0, fakes.Spawns);
+    }
+
+    [Fact]
+    public async Task Missing_cli_reports_cli_not_found_without_auth_check_or_spawn()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { CliAvailable = false };
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(UsageCommandOutcome.CliNotFound, report.Command?.Outcome);
+        Assert.Equal(0, fakes.AuthChecks);
+        Assert.Equal(0, fakes.Spawns);
+    }
+
+    [Fact]
+    public async Task Signed_in_both_times_runs_the_command()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.SignedIn, AuthState.SignedIn]) };
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.RanCommand, report.Decision);
+        Assert.Equal(UsageCommandOutcome.Ok, report.Command?.Outcome);
+        Assert.Equal(1, fakes.Spawns);
+        Assert.Equal(2, fakes.AuthChecks);
+        Assert.Equal((AuthState.SignedIn, AuthState.SignedIn), (report.AuthBefore, report.AuthAfter));
+    }
+
+    [Fact]
+    public async Task Signed_out_by_the_spawn_is_reported_and_keeps_the_snapshot()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.SignedIn, AuthState.SignedOut]) };
+        fakes.DuringSpawn = () => WriteState(Now.AddSeconds(-2));
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
+        Assert.NotNull(report.Snapshot);
+        Assert.Equal(Now.AddSeconds(-2).ToUnixTimeMilliseconds(), report.Snapshot!.ObservedAt.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
+    public async Task Unknown_post_check_is_not_a_sign_out()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.SignedIn, AuthState.Unknown]) };
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(UsageCommandOutcome.Ok, report.Command?.Outcome);
+    }
+
+    // ---------------- cache-only read ----------------
+
+    [Fact]
+    public void Cache_only_read_returns_a_snapshot_of_any_age()
+    {
+        var old = Now.AddDays(-40);
+        WriteState(old);
+
+        var state = ClaudeUsageCache.TryRead(StateFile);
+
+        Assert.Equal("u1", state!.AccountUuid);
+        Assert.Equal(old.ToUnixTimeMilliseconds(), state.Cached!.ObservedAt.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
+    public void Cache_only_read_of_a_half_written_file_is_null()
+    {
+        File.WriteAllText(StateFile, """{"oauthAccount": {"accountUu""");
+        Assert.Null(ClaudeUsageCache.TryRead(StateFile));
+    }
+
+    [Fact]
+    public void Cache_only_read_without_cache_keeps_the_account()
+    {
+        WriteState(null);
+        var state = ClaudeUsageCache.TryRead(StateFile)!;
+        Assert.Equal("u1", state.AccountUuid);
+        Assert.Null(state.Cached);
+    }
+}

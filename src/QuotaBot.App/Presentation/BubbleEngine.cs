@@ -79,6 +79,14 @@ public sealed class BubbleEngine(Loc loc, Func<DateTimeOffset> clock, Random ran
 
     private Bubble Make(string line) => new([line], LongLine);
 
+    // ---------------- polling reminder ----------------
+
+    /// <summary>The Robot's reminder to turn on Claude usage polling (bubble-copy §4).</summary>
+    /// <param name="claudeObservedAt">The Claude Snapshot's time; null when there is none.</param>
+    public Bubble PollingHint(DateTimeOffset? claudeObservedAt) => claudeObservedAt is { } observed
+        ? Make(loc.Format("BubblePollingHint", Format.Duration(loc, clock() - observed, compact: false)))
+        : Make(loc["ClaudeNoDataNotice"]);
+
     // ---------------- events ----------------
 
     private static int Rank(UsageEvent e) => e switch

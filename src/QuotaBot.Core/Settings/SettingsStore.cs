@@ -7,10 +7,26 @@ namespace QuotaBot.Core.Settings;
 /// <summary>Loads, migrates, normalizes and atomically saves the settings file.</summary>
 public sealed class SettingsStore
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
-    /// <summary>Step i migrates schema v(i+1) to v(i+2). Empty while the schema is v1.</summary>
-    public static readonly IReadOnlyList<Func<JsonObject, JsonObject>> Migrations = [];
+    /// <summary>Step i migrates schema v(i+1) to v(i+2).</summary>
+    public static readonly IReadOnlyList<Func<JsonObject, JsonObject>> Migrations = [MigrateV1ToV2];
+
+    /// <summary>
+    /// v1 turned Claude usage polling on without asking (decision 020): force it off, clear any consent,
+    /// and add the <c>hints</c> defaults. Unknown keys are kept.
+    /// </summary>
+    private static JsonObject MigrateV1ToV2(JsonObject root)
+    {
+        if (root["providers"] is JsonObject providers && providers["claudeCode"] is JsonObject claude)
+        {
+            claude["polling"] = false;
+            claude.Remove("pollingConsentAt");
+        }
+        if (root["hints"] is not JsonObject)
+            root["hints"] = new JsonObject { ["pollingIntroShown"] = false, ["lastPollingHintAt"] = null };
+        return root;
+    }
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -137,6 +153,7 @@ public sealed class SettingsStore
         s.Robot ??= new();
         s.Alerts ??= new();
         s.Updates ??= new();
+        s.Hints ??= new();
         s.Advanced ??= new();
         if (!Languages.Contains(s.Language))
             s.Language = "system";

@@ -4,37 +4,6 @@ using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App.Tests;
 
-public sealed class ClaudeConnectionTests
-{
-    [Fact]
-    public void Connected_when_cli_account_and_polling() =>
-        Assert.Equal((true, null), ClaudeConnection.Decide(true, "u1", true, UsageCommandOutcome.Ok));
-
-    [Fact]
-    public void Cli_missing() =>
-        Assert.Equal((false, "claude CLI not found"), ClaudeConnection.Decide(false, "u1", true, null));
-
-    [Fact]
-    public void Cli_not_found_outcome_wins() =>
-        Assert.Equal((false, "claude CLI not found"), ClaudeConnection.Decide(true, "u1", true, UsageCommandOutcome.CliNotFound));
-
-    [Fact]
-    public void No_account_is_not_logged_in() =>
-        Assert.Equal((false, "not logged in"), ClaudeConnection.Decide(true, null, true, null));
-
-    [Fact]
-    public void Polling_off() =>
-        Assert.Equal((false, "Claude usage polling is off"), ClaudeConnection.Decide(true, "u1", false, null));
-
-    [Fact]
-    public void Logged_out_with_account_stays_connected() =>
-        Assert.Equal((true, null), ClaudeConnection.Decide(true, "u1", true, UsageCommandOutcome.LoggedOut));
-
-    [Fact]
-    public void Sent_to_model_disables() =>
-        Assert.Equal((false, "disabled after unexpected model call"), ClaudeConnection.Decide(true, "u1", true, UsageCommandOutcome.SentToModel));
-}
-
 public sealed class ClaudePollLoopTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 10, 5, 12, 0, 0, TimeSpan.FromHours(8));

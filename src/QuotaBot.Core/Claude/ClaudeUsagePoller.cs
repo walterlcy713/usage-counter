@@ -10,21 +10,51 @@ public enum PollDecision
     RanCommand,
     /// <summary>No OAuth login in the global state file; nothing was spawned.</summary>
     NotLoggedIn,
+    /// <summary>The <c>claude auth status</c> pre-check said the CLI is signed out; nothing was spawned.</summary>
+    CliSignedOut,
+    /// <summary>The pre-check timed out or was unreadable; nothing was spawned this interval.</summary>
+    AuthUnknown,
 }
 
+/// <param name="AuthBefore">The pre-check result, when one ran.</param>
+/// <param name="AuthAfter">The post-check result, when a spawn ran.</param>
 public sealed record PollReport(
     PollDecision Decision,
     TimeSpan? CacheAgeBefore,
     UsageCommandResult? Command,
-    Snapshot? Snapshot);
+    Snapshot? Snapshot,
+    AuthState? AuthBefore = null,
+    AuthState? AuthAfter = null);
 
 /// <summary>
 /// Opt-in Claude usage polling: prefer Claude Code's own cached Usage, and only spawn
 /// <c>claude -p "/usage"</c> (which refreshes that cache) when the cache is older than
 /// <paramref name="maxCacheAge"/>. Spawns are kept rare because each one may refresh the login.
+/// Every spawn is guarded by <c>claude auth status</c> (decision 020): not signed in, or unknown, means no
+/// spawn; signed in before but signed out after means <see cref="UsageCommandOutcome.SignedOutDuringPoll"/>.
 /// </summary>
-public sealed class ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge)
+/// <param name="runCommand">Runs <c>claude -p "/usage"</c> (a fake in tests).</param>
+/// <param name="checkAuth">Runs <c>claude auth status</c> (a fake in tests).</param>
+/// <param name="cliAvailable">False when no CLI is installed: reported as CliNotFound without any process.</param>
+public sealed class ClaudeUsagePoller(
+    string stateFile,
+    Func<CancellationToken, Task<UsageCommandResult>> runCommand,
+    Func<CancellationToken, Task<AuthState>> checkAuth,
+    TimeSpan maxCacheAge,
+    Func<bool> cliAvailable)
 {
+    /// <summary>The real thing: <paramref name="command"/> guarded by the real <c>claude auth status</c>.</summary>
+    public ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge, string? configDirOverride = null)
+        : this(stateFile,
+            command.RunAsync,
+            ct => ClaudePaths.FindCli() is { } cli
+                ? ClaudeAuthStatus.CheckAsync(cli, configDirOverride, ClaudeAuthStatus.DefaultTimeout, ct)
+                : Task.FromResult(AuthState.Unknown),
+            maxCacheAge,
+            () => ClaudePaths.FindCli() is not null)
+    {
+    }
+
     public async Task<PollReport> PollAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var before = ClaudeUsageCache.Read(stateFile);
@@ -35,8 +65,30 @@ public sealed class ClaudeUsagePoller(string stateFile, ClaudeUsageCommand comma
         if (before.Cached is not null && cacheAge <= maxCacheAge)
             return new PollReport(PollDecision.UsedCache, cacheAge, null, before.Cached);
 
-        var result = await command.RunAsync(cancellationToken);
-        return new PollReport(PollDecision.RanCommand, cacheAge, result, SnapshotAfter(result, before.Cached, now));
+        if (!cliAvailable())
+        {
+            var notFound = new UsageCommandResult(UsageCommandOutcome.CliNotFound, null, TimeSpan.Zero, [], null);
+            return new PollReport(PollDecision.RanCommand, cacheAge, notFound, null);
+        }
+
+        var authBefore = await checkAuth(cancellationToken);
+        if (authBefore == AuthState.SignedOut)
+            return new PollReport(PollDecision.CliSignedOut, cacheAge, null, before.Cached, authBefore);
+        if (authBefore == AuthState.Unknown)
+            return new PollReport(PollDecision.AuthUnknown, cacheAge, null, before.Cached, authBefore);
+
+        var result = await runCommand(cancellationToken);
+        var snapshot = SnapshotAfter(result, before.Cached, now);
+        var authAfter = await checkAuth(cancellationToken);
+        if (authAfter == AuthState.SignedOut)
+        {
+            result = result with
+            {
+                Outcome = UsageCommandOutcome.SignedOutDuringPoll,
+                Detail = $"command outcome {result.Outcome}{(result.Detail is null ? "" : ": " + result.Detail)}",
+            };
+        }
+        return new PollReport(PollDecision.RanCommand, cacheAge, result, snapshot, authBefore, authAfter);
     }
 
     /// <summary>
