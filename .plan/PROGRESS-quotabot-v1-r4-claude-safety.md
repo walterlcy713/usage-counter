@@ -28,11 +28,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
 - 2026-10-07: loop-back merged (4ce14f5). Re-run: 0 warnings; Core 107/107, App 196/196; default-off smoke spawned 0 new claude.exe, 0 UNHANDLED.
 
 - 2026-10-07: review pass 2. All pass-1 fixes were confirmed. 2 new blockers: overlapping spawns, and `TryRead` throwing on an out-of-range `fetchedAtMs`. Looped back, together with the in-flight marker and the unreadable-state skip.
+- 2026-10-07: loop-back 2 merged (5311186, 16f3622). Re-run: 0 warnings; Core 114/114, App 201/201; default-off smoke spawned 0 new claude.exe. The coder's marker-startup smoke took the SignedOut branch: auto-disable, toast, marker removed.
 
 ## State
 
 - In flight: none.
-- Next move: review pass 2; merge into `master`; re-pack 0.1.1.
+- Next move: review pass 3; merge into `master`; re-pack 0.1.1.
 
 ## Decisions made autonomously
 
