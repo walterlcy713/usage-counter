@@ -9,8 +9,8 @@ entirely from the system tray, and speaks English and 繁體中文.
 
 ## Status
 
-**v1 in development.** The Strip and Card Views and the tray menu work; the
-Robot animation, Usage alerts and the installer are coming next.
+**v1 complete** — Strip, Card and Robot Views, Alerts, auto-update. Releases
+start once the GitHub repository is published.
 
 ## How it gets your usage
 
@@ -53,11 +53,13 @@ With Claude usage polling off, QuotaBot doesn't show Claude Code.
 
 ## Install
 
-Once releases exist:
-
 1. Download `QuotaBot-win-Setup.exe` from GitHub Releases.
 2. Run it. It installs per-user — no admin rights needed.
 3. QuotaBot starts with Windows by default (toggle it in the tray).
+
+Updates install automatically: QuotaBot downloads them in the background and
+applies them on the next restart, or right away from the tray's
+**Restart to update**.
 
 ### Unsigned build notice
 
@@ -85,6 +87,9 @@ Right-click the tray icon for the menu:
 | Alerts | Alert when a Window's Usage crosses a threshold |
 | Language | English / 繁體中文 |
 | Start with Windows | Launch at sign-in |
+| Check for updates | Check GitHub Releases now (shows "Updates not configured" in builds without a repo URL) |
+| Restart to update | Appears when an update is ready; restarts into it |
+| Exit | Quit QuotaBot |
 
 Settings are stored in `%LOCALAPPDATA%\QuotaBot\settings.json`. See
 [docs/settings.md](docs/settings.md) for every key.
@@ -102,10 +107,17 @@ dotnet test QuotaBot.slnx -c Release
 node tools/robot-export/export.mjs   # regenerate Robot sprites
 ```
 
+## Releasing
+
+Tag `vX.Y.Z` and push the tag; CI publishes the installer to GitHub Releases.
+See [docs/releasing.md](docs/releasing.md), including local packaging with
+`build/pack.ps1`.
+
 ## Project docs
 
 - [docs/spec.md](docs/spec.md) — product spec
 - [docs/settings.md](docs/settings.md) — settings reference
+- [docs/releasing.md](docs/releasing.md) — cutting a release
 - [docs/bubble-copy.md](docs/bubble-copy.md) — Robot speech-bubble copy
 - [docs/robot-art-brief.md](docs/robot-art-brief.md) — Robot art brief
 - [CONTEXT.md](CONTEXT.md) — domain vocabulary

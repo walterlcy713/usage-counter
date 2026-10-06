@@ -51,6 +51,9 @@ public sealed class UsageHub : IDisposable
     /// <summary>Raised on the UI thread whenever the views may have changed.</summary>
     public event Action? Updated;
 
+    /// <summary>Raised on the UI thread with each non-empty batch of tracker events (after Apply, Tick or ReportLoggedOut), before <see cref="Updated"/>.</summary>
+    public event Action<IReadOnlyList<UsageEvent>>? EventsRaised;
+
     public bool IsConnected(Provider provider) => provider == Provider.ClaudeCode ? _claudeConnected : _codexConnected;
 
     /// <summary>Connected but logged out (the Card shows the /login notice even without a Snapshot).</summary>
@@ -74,14 +77,16 @@ public sealed class UsageHub : IDisposable
 
     private void Tick()
     {
-        LogEvents(Tracker.Tick(DateTimeOffset.Now));
+        Emit(Tracker.Tick(DateTimeOffset.Now));
         Updated?.Invoke();
     }
 
-    private static void LogEvents(IReadOnlyList<UsageEvent> events)
+    private void Emit(IReadOnlyList<UsageEvent> events)
     {
         foreach (var e in events)
             Log.Info($"event: {e}");
+        if (events.Count > 0)
+            EventsRaised?.Invoke(events);
     }
 
     // ---------------- Codex ----------------
@@ -239,7 +244,7 @@ public sealed class UsageHub : IDisposable
         {
             case UsageCommandOutcome.LoggedOut:
                 _claudeLoggedOut = true;
-                LogEvents(Tracker.ReportLoggedOut(Provider.ClaudeCode));
+                Emit(Tracker.ReportLoggedOut(Provider.ClaudeCode));
                 Log.Info("claude logged out; polling paused until Claude Code's state file changes");
                 break;
             case UsageCommandOutcome.SentToModel:
@@ -288,7 +293,7 @@ public sealed class UsageHub : IDisposable
             }
             Log.Info($"codex snapshot: {Describe(snapshot)}");
         }
-        LogEvents(Tracker.Apply(snapshot, DateTimeOffset.Now));
+        Emit(Tracker.Apply(snapshot, DateTimeOffset.Now));
         Updated?.Invoke();
     }
 

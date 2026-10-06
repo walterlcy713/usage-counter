@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using QuotaBot.Core.Settings;
 
 namespace QuotaBot.App.Presentation;
@@ -17,7 +16,7 @@ public abstract class ObservableObject : INotifyPropertyChanged
     protected void RaiseAll() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }
 
-/// <summary>Everything the panel shows: Providers, the View, theme brushes and the Robot frame.</summary>
+/// <summary>Everything the panel shows: Providers, the View, theme brushes and the Robot size.</summary>
 public sealed class WidgetVm : ObservableObject
 {
     private static readonly Color DarkPanel = Color.FromRgb(0x20, 0x21, 0x26);
@@ -29,7 +28,6 @@ public sealed class WidgetVm : ObservableObject
     public int Opacity { get; private set; } = 85;
     public string NotConnectedText { get; private set; } = "";
     public double RobotSize { get; private set; } = 96;
-    public ImageSource? RobotFrame { get; private set; }
 
     public Brush PanelBrush => View == View.Robot
         ? Brushes.Transparent
@@ -47,7 +45,7 @@ public sealed class WidgetVm : ObservableObject
     public Visibility NotConnectedVisibility => Show(View != View.Robot && Providers.Count == 0);
 
     public void Set(IReadOnlyList<ProviderVm> providers, View view, bool dark, int opacity, string notConnectedText,
-        double robotSize, ImageSource? robotFrame)
+        double robotSize)
     {
         Providers = providers;
         View = view;
@@ -55,7 +53,6 @@ public sealed class WidgetVm : ObservableObject
         Opacity = opacity;
         NotConnectedText = notConnectedText;
         RobotSize = robotSize;
-        RobotFrame = robotFrame;
         RaiseAll();
     }
 
@@ -63,23 +60,4 @@ public sealed class WidgetVm : ObservableObject
 
     private static Color WithAlpha(Color color, int opacityPercent) =>
         Color.FromArgb((byte)Math.Round(255 * opacityPercent / 100.0), color.R, color.G, color.B);
-
-    /// <summary>Frame 1 of a sprite strip, frozen; null when the asset is missing.</summary>
-    public static BitmapSource? LoadFrame(string pngPath, int frameSize = 96)
-    {
-        if (!File.Exists(pngPath))
-            return null;
-        var strip = new BitmapImage();
-        strip.BeginInit();
-        strip.UriSource = new Uri(pngPath, UriKind.Absolute);
-        strip.CacheOption = BitmapCacheOption.OnLoad;
-        strip.EndInit();
-        strip.Freeze();
-        var frame = new CroppedBitmap(strip, new Int32Rect(0, 0, frameSize, frameSize));
-        frame.Freeze();
-        return frame;
-    }
-
-    public static string RobotAsset(string animation) =>
-        Path.Combine(AppContext.BaseDirectory, "assets", "robot", animation + ".png");
 }

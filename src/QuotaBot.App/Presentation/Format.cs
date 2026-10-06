@@ -1,3 +1,4 @@
+using System.Globalization;
 using QuotaBot.App.Localization;
 using QuotaBot.Core.Tracking;
 
@@ -48,6 +49,19 @@ public static class Format
 
     public static string Age(Loc loc, TimeSpan age) =>
         age < TimeSpan.FromMinutes(1) ? loc["JustNow"] : loc.Format("UpdatedAgo", Duration(loc, age, compact: false));
+
+    private static readonly string[] ZhWeekdays = ["週日", "週一", "週二", "週三", "週四", "週五", "週六"];
+
+    /// <summary>A Reset moment in the Bubble: en "Tue 7pm" / "Tue 7:30pm", zh-Hant "週二 19:00". Uses the value's own offset.</summary>
+    public static string ResetAt(Loc loc, DateTimeOffset at)
+    {
+        if (loc.Language == "zh-Hant")
+            return $"{ZhWeekdays[(int)at.DayOfWeek]} {at.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+        var day = at.ToString("ddd", CultureInfo.InvariantCulture);
+        var hour = at.Hour % 12 == 0 ? 12 : at.Hour % 12;
+        var minutes = at.Minute == 0 ? "" : ":" + at.Minute.ToString("00", CultureInfo.InvariantCulture);
+        return $"{day} {hour}{minutes}{(at.Hour < 12 ? "am" : "pm")}";
+    }
 
     private static string LengthLabel(Loc loc, int lengthMinutes) =>
         lengthMinutes >= 1440

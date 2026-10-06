@@ -74,8 +74,15 @@ public partial class WidgetWindow : Window
         MonitorInfo.MoveWindowPx(_hwnd, px.X, px.Y);
     }
 
+    /// <summary>Movement (device px) below which a press-and-release counts as a click, not a drag.</summary>
+    private const double ClickSlopPx = 4;
+
+    /// <summary>Raised after a left press-and-release that did not move the window.</summary>
+    public event Action? Clicked;
+
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
+        var before = _hwnd == IntPtr.Zero ? Rect.Empty : MonitorInfo.WindowRectPx(_hwnd);
         try
         {
             DragMove();
@@ -83,6 +90,16 @@ public partial class WidgetWindow : Window
         catch (InvalidOperationException)
         {
             return;
+        }
+
+        if (!before.IsEmpty)
+        {
+            var after = MonitorInfo.WindowRectPx(_hwnd);
+            if (Math.Abs(after.X - before.X) < ClickSlopPx && Math.Abs(after.Y - before.Y) < ClickSlopPx)
+            {
+                Clicked?.Invoke();
+                return;
+            }
         }
 
         if (MonitorInfo.ForWindow(_hwnd) is not { } monitor)

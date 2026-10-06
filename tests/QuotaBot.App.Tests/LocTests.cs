@@ -16,6 +16,37 @@ public sealed class LocTests
     }
 
     [Fact]
+    public void Every_bubble_and_update_key_has_both_languages_with_the_same_placeholders()
+    {
+        string[] keys =
+        [
+            "BubbleHoverLine", "BubbleHoverFresh", "BubbleHoverCodexStale",
+            "BubbleStep", "BubbleAlert", "BubbleReset", "BubbleConnected", "BubbleLoggedOut", "BubbleNoData",
+            "BubbleChill1", "BubbleChill2", "BubbleChill3", "BubbleChill4",
+            "BubbleSweat1", "BubbleSweat2", "BubbleSweat3", "BubbleSweatOther",
+            "BubblePanic1", "BubblePanic2", "BubblePanicOther",
+            "BubbleWeekly", "BubbleWeeklyPace",
+            "UpdatesNotConfigured", "UpdateUpToDate", "UpdateReady", "UpdateNotInstalled", "UpdateFailed", "RestartToUpdate", "UpdateChecking", "UpdateDownloading", "LabelWindow",
+        ];
+        var en = Loc.Keys(CultureInfo.InvariantCulture);
+        var zh = Loc.Keys(new CultureInfo("zh-Hant"));
+        var enLoc = new Loc();
+        enLoc.SetLanguage("en");
+        var zhLoc = new Loc();
+        zhLoc.SetLanguage("zh-Hant");
+        foreach (var key in keys)
+        {
+            Assert.Contains(key, en);
+            Assert.Contains(key, zh);
+            Assert.NotEqual(enLoc[key], zhLoc[key]);
+            Assert.Equal(Placeholders(enLoc[key]), Placeholders(zhLoc[key]));
+        }
+    }
+
+    private static string Placeholders(string text) =>
+        string.Join(",", System.Text.RegularExpressions.Regex.Matches(text, @"\{(\d+)").Select(m => m.Groups[1].Value).Order());
+
+    [Fact]
     public void Switching_language_raises_indexer_change()
     {
         var loc = new Loc();

@@ -20,13 +20,13 @@ Settled in "What does the Robot say?" (`docs/wayfinder/tickets/017-bubble-copy.m
 | `{resetAt}` | Tue 7pm / 週二 19:00 |
 | `{threshold}` | 90 |
 | `{age}` | 75m / 75分鐘 |
-| `{other}` | the other Connected Provider |
+| `{other}` | the other shown Provider (Connected and not hidden in the tray) |
 
 ## Selection rules
 
 - An **event** line always beats idle chatter. If several events land together, show the most important: Alert, then Reset, then +10%, then Connected.
 - **Idle chatter** picks a random line for the current Mood, never the line shown last time. Every third idle Bubble is a **weekly reminder** instead, because Mood ignores weekly Windows.
-- **Hover** always shows the status summary, one line per Connected Provider.
+- **Hover** always shows the status summary, one line per shown Provider (Connected and not hidden). Bubbles and Mood use the same set of Providers; events from hidden Providers produce no Bubble.
 
 ## 1. Hover — status summary
 

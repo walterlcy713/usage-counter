@@ -59,7 +59,7 @@ The mascot View — an animated character whose Mood reflects Usage, revealing n
 _Avoid_: Pet, mascot, assistant, avatar
 
 **Mood**:
-The Robot's emotional state, derived from the highest 5-hour-Window Usage across Connected Providers. Longer Windows reach the user through Bubbles and Alerts, not Mood.
+The Robot's emotional state, derived from the highest 5-hour-Window Usage across the Connected Providers the user hasn't hidden. Longer Windows reach the user through Bubbles and Alerts, not Mood.
 _Avoid_: Status, state, emotion
 
 **Bubble**:

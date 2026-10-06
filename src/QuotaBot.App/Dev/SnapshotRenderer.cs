@@ -71,13 +71,67 @@ internal static class SnapshotRenderer
                     foreach (var dark in new[] { true, false })
                     {
                         var vm = new WidgetVm();
-                        vm.Set(providers, view, dark, 85, loc["NotConnected"], 96, null);
+                        vm.Set(providers, view, dark, 85, loc["NotConnected"], 96);
                         var name = $"{scenario.Name}-{view.ToString().ToLowerInvariant()}-{(dark ? "dark" : "light")}-{lang}.png";
                         RenderPng(vm, dark ? DarkBackdrop : LightBackdrop, Path.Combine(outputDir, name));
                         count++;
                     }
                 }
             }
+        }
+        count += RenderRobot(outputDir);
+        return count;
+    }
+
+    /// <summary>
+    /// One frame per animation and mood variant (the last frame for <c>hover</c>, the middle one otherwise) at
+    /// 1× and 2×, plus the Robot View with an AlertCrossed Bubble and with the 3-line hover summary in each
+    /// language on the dark backdrop.
+    /// </summary>
+    private static int RenderRobot(string outputDir)
+    {
+        var sprites = RobotSprites.LoadDefault();
+        var count = 0;
+        foreach (var (name, animation) in sprites.Manifest.Animations)
+        {
+            var frameIndex = name == "hover" ? animation.Frames - 1 : animation.Frames / 2;
+            foreach (var variant in new string?[] { null }.Concat(animation.MoodVariants))
+            {
+                var frame = sprites.Get(new RobotFrame(name, variant, frameIndex));
+                foreach (var scale in new[] { 1, 2 })
+                {
+                    var image = new Image { Source = frame, Width = 96 * scale, Height = 96 * scale, Stretch = Stretch.Fill };
+                    RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+                    var file = $"robot-{name}{(variant is null ? "" : "@" + variant)}-{scale}x.png";
+                    RenderElement(image, Path.Combine(outputDir, file));
+                    count++;
+                }
+            }
+        }
+
+        var scenario = Scenarios.Single(s => s.Name == "about-to-hit-limit");
+        var views = Views(scenario);
+        foreach (var lang in new[] { "en", "zh-Hant" })
+        {
+            var loc = new Loc();
+            loc.SetLanguage(lang);
+            var engine = new BubbleEngine(loc, () => Now, new Random(1));
+            var bubble = engine.ForEvents([new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], views, [Provider.ClaudeCode, Provider.Codex])!;
+            var robot = new RobotView { RobotSize = Placement.RobotDip(1, 1.0) };
+            robot.SetFrame(sprites.Get(new RobotFrame("alert", null, 2)));
+            robot.ShowBubble(bubble.Text);
+            var root = new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = robot };
+            RenderElement(root, Path.Combine(outputDir, $"robot-bubble-{lang}.png"));
+            count++;
+
+            // The worst-case hover summary: two Providers plus the stale Codex line.
+            var hover = engine.Hover(Views(Scenarios.Single(s => s.Name == "codex-stale")));
+            var hoverRobot = new RobotView { RobotSize = Placement.RobotDip(1, 1.0) };
+            hoverRobot.SetFrame(sprites.Get(new RobotFrame("hover", null, 3)));
+            hoverRobot.ShowBubble(hover.Text);
+            RenderElement(new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = hoverRobot },
+                Path.Combine(outputDir, $"robot-hover-summary-{lang}.png"));
+            count++;
         }
         return count;
     }
@@ -98,14 +152,16 @@ internal static class SnapshotRenderer
         return tracker.Views(Now, [Provider.ClaudeCode, Provider.Codex]);
     }
 
-    private static void RenderPng(WidgetVm vm, Color backdrop, string path)
-    {
-        var root = new Border
+    private static void RenderPng(WidgetVm vm, Color backdrop, string path) =>
+        RenderElement(new Border
         {
             Background = new SolidColorBrush(backdrop),
             Padding = new Thickness(16),
             Child = new PanelView { DataContext = vm },
-        };
+        }, path);
+
+    private static void RenderElement(FrameworkElement root, string path)
+    {
         root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         root.Arrange(new Rect(root.DesiredSize));
         root.UpdateLayout();

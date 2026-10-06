@@ -10,11 +10,17 @@ using QuotaBot.App.Presentation;
 using QuotaBot.App.Services;
 using QuotaBot.App.Views;
 using QuotaBot.Core.Settings;
+using QuotaBot.Core.Tracking;
+using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App;
 
-/// <summary>Command-line switches. <c>--smoke</c>, <c>--no-claude-spawn</c> and <c>--render-snapshots</c> are dev switches.</summary>
-internal sealed record StartupArgs(string SettingsPath, int? SmokeSeconds, bool NoClaudeSpawn, string? RenderSnapshotsDir)
+/// <summary>
+/// Command-line switches. <c>--smoke</c>, <c>--no-claude-spawn</c>, <c>--render-snapshots</c>, <c>--view</c>,
+/// <c>--bubble-every-seconds</c> and <c>--toast-test</c> are dev switches.
+/// </summary>
+internal sealed record StartupArgs(string SettingsPath, int? SmokeSeconds, bool NoClaudeSpawn, string? RenderSnapshotsDir,
+    View? ViewOverride = null, int? BubbleEverySeconds = null, bool ToastTest = false)
 {
     public static StartupArgs Parse(string[] args)
     {
@@ -28,13 +34,16 @@ internal sealed record StartupArgs(string SettingsPath, int? SmokeSeconds, bool 
             Path.GetFullPath(Value("--settings") ?? AppPaths.SettingsFile),
             int.TryParse(Value("--smoke"), out var seconds) ? seconds : null,
             args.Contains("--no-claude-spawn"),
-            Value("--render-snapshots") is { } dir ? Path.GetFullPath(dir) : null);
+            Value("--render-snapshots") is { } dir ? Path.GetFullPath(dir) : null,
+            Enum.TryParse<View>(Value("--view"), ignoreCase: true, out var view) ? view : null,
+            int.TryParse(Value("--bubble-every-seconds"), out var bubble) && bubble > 0 ? bubble : null,
+            args.Contains("--toast-test"));
     }
 }
 
 public partial class App : Application
 {
-    private const string AppUserModelId = "velopack.QuotaBot";
+    private const string AppUserModelId = ToastService.AppUserModelId;
 
     private StartupArgs _args = null!;
     private Mutex? _mutex;
@@ -45,7 +54,10 @@ public partial class App : Application
     private WidgetWindow? _widget;
     private TrayService? _tray;
     private readonly WidgetVm _vm = new();
-    private ImageSource? _robotFrame;
+    private UpdateService? _updates;
+    private RobotController? _robot;
+    private AlertService? _alerts;
+    private BubbleEngine? _bubbles;
     private string? _appliedLanguage;
     private volatile bool _shuttingDown;
     private bool _started;
@@ -69,8 +81,17 @@ public partial class App : Application
         }
 
         var settingsDir = Path.GetDirectoryName(_args.SettingsPath)!;
-        Log.Init(_args.SmokeSeconds is null ? AppPaths.LogsDir : Path.Combine(settingsDir, "logs"));
+        // Dev runs (smoke, toast test) log next to their temp settings, never into the real logs folder.
+        Log.Init(_args.SmokeSeconds is null && !_args.ToastTest ? AppPaths.LogsDir : Path.Combine(settingsDir, "logs"));
         SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+
+        if (_args.ToastTest)
+        {
+            var shown = new ToastService().Show("QuotaBot test");
+            Log.Info($"toast test: {(shown ? "shown" : "failed (see warning above)")}");
+            Shutdown(0);
+            return;
+        }
 
         var hash = PathHash(_args.SettingsPath);
         _mutex = new Mutex(initiallyOwned: true, $@"Local\QuotaBot.{hash}", out var createdNew);
@@ -85,7 +106,7 @@ public partial class App : Application
             return;
         }
 
-        Log.Info($"startup: version={typeof(App).Assembly.GetName().Version} settings={_args.SettingsPath} smoke={_args.SmokeSeconds?.ToString() ?? "off"} noClaudeSpawn={_args.NoClaudeSpawn}");
+        Log.Info($"startup: version={Version()} settings={_args.SettingsPath} smoke={_args.SmokeSeconds?.ToString() ?? "off"} noClaudeSpawn={_args.NoClaudeSpawn}");
         StartShowListener();
 
         _settings = new SettingsService(_args.SettingsPath);
@@ -98,14 +119,26 @@ public partial class App : Application
 
         _theme = new ThemeService();
         _theme.SystemThemeChanged += () => Dispatcher.BeginInvoke(Refresh);
-        _robotFrame = WidgetVm.LoadFrame(WidgetVm.RobotAsset("idle_chill"));
-
         _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn);
         _hub.Updated += Refresh;
+        _hub.EventsRaised += OnUsageEvents;
 
         _widget = new WidgetWindow(_vm, _settings);
-        _widget.IsVisibleChanged += (_, _) => _tray?.Rebuild();
+        _widget.IsVisibleChanged += (_, _) =>
+        {
+            _tray?.Rebuild();
+            UpdateRobotActive();
+        };
         _widget.DpiChanged += (_, _) => Refresh();
+
+        _bubbles = new BubbleEngine(Loc.Instance, () => DateTimeOffset.Now, new Random());
+        _robot = new RobotController(_widget.Panel.Robot, RobotSprites.LoadDefault(), _bubbles,
+            () => _hub.Tracker.Mood(DateTimeOffset.Now, ShownProviders()), BubbleViews, ShownProviders, () => DateTimeOffset.Now,
+            verbose: _args.SmokeSeconds is not null);
+        _widget.Clicked += _robot.OnClicked;
+        _alerts = new AlertService(() => _settings.Current.Alerts, new ToastService(), e => _bubbles.EventLine(e, AllViews()));
+        ApplyBubbleInterval();
+
         Refresh();
         _widget.Show();
 
@@ -114,11 +147,24 @@ public partial class App : Application
             : Path.Combine(settingsDir, "Startup");
         // Smoke runs never read or write the real Task Manager StartupApproved key.
         var approvedKey = _args.SmokeSeconds is null ? StartupShortcut.ApprovedKeyPath : @"Software\QuotaBotSmoke\StartupApproved";
-        _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey),
+        var repoUrl = UpdateService.RepoUrl(typeof(App).Assembly);
+        _updates = new UpdateService(repoUrl is null ? null : new VelopackUpdater(repoUrl),
+            () => _settings.Current.Updates.AutoCheck, (span, ct) => Task.Delay(span, ct))
+        {
+            BeforeRestart = () => DisposeServices("restart to update"),
+            AfterRestartFailed = OnRestartToUpdateFailed,
+        };
+        _updates.StateChanged += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_shuttingDown)
+                _tray?.Rebuild();
+        });
+        _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey), _updates,
             () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"));
         Log.Info("tray created");
 
         _hub.Start();
+        _updates.Start();
 
         if (_args.SmokeSeconds is { } smoke)
         {
@@ -143,6 +189,8 @@ public partial class App : Application
         _shuttingDown = true;
         try
         {
+            _robot?.Dispose();
+            _updates?.Dispose();
             _hub?.Dispose();
             _tray?.Dispose();
             _theme?.Dispose();
@@ -164,6 +212,7 @@ public partial class App : Application
             return;
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
+        ApplyBubbleInterval();
         _hub?.Reconfigure();
         _widget?.ApplySettings();
         Refresh();
@@ -190,9 +239,49 @@ public partial class App : Application
         var providers = ProviderVm.Build(Loc.Instance, _hub.Tracker.Views(now, shown), now,
             noticeOnly: shown.Where(_hub.IsLoggedOut).ToList());
         var dpi = _widget?.DpiScale ?? 1.0;
-        _vm.Set(providers, s.View, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"],
-            Placement.RobotDip(s.Robot.Scale, dpi), _robotFrame);
+        var view = CurrentView();
+        _vm.Set(providers, view, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"],
+            Placement.RobotDip(s.Robot.Scale, dpi));
+        _robot?.OnUpdated();
+        UpdateRobotActive();
     }
+
+    /// <summary>The settings View, unless <c>--view</c> overrides it for this run.</summary>
+    private View CurrentView() => _args.ViewOverride ?? _settings!.Current.View;
+
+    private void UpdateRobotActive() =>
+        _robot?.SetActive(!_shuttingDown && _widget is { IsVisible: true } && CurrentView() == View.Robot);
+
+    private void ApplyBubbleInterval()
+    {
+        if (_bubbles is null || _settings is null)
+            return;
+        _bubbles.Interval = BubbleEngine.IntervalFrom(_settings.Current.Robot.BubbleIntervalMinutes, _args.BubbleEverySeconds);
+    }
+
+    /// <summary>The Providers shown in the widget (Connected and visible): the one set Mood and Bubbles use.</summary>
+    private IReadOnlyList<Provider> ShownProviders() =>
+        _hub is null || _settings is null ? [] : ProviderVm.Shown(_settings.Current, _hub.IsConnected);
+
+    private IReadOnlyList<ProviderView> BubbleViews() =>
+        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, ShownProviders());
+
+    private IReadOnlyList<ProviderView> AllViews() =>
+        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, [Provider.ClaudeCode, Provider.Codex]);
+
+    /// <summary>Tracker events: toasts, Robot one-shots and the event Bubble.</summary>
+    private void OnUsageEvents(IReadOnlyList<UsageEvent> events)
+    {
+        if (_shuttingDown)
+            return;
+        _alerts?.Handle(events);
+        _robot?.OnEvents(events);
+    }
+
+    private static string Version() =>
+        typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion
+        ?? typeof(App).Assembly.GetName().Version?.ToString() ?? "?";
 
     private void SetWidgetVisible(bool visible)
     {
@@ -237,14 +326,37 @@ public partial class App : Application
     {
         if (_shuttingDown)
             return;
+        DisposeServices(reason);
+        Shutdown(0);
+    }
+
+    /// <summary>
+    /// "Restart to update" already disposed the tray and widget, then applying failed: exit with code 1 and free the
+    /// single-instance mutex so the user can simply relaunch.
+    /// </summary>
+    private void OnRestartToUpdateFailed(Exception error)
+    {
+        var message = $"restart to update failed; exiting: {error}";
+        if (Log.IsInitialized)
+            Log.Error(message);
+        else
+            StartupGuard.WriteFallback(StartupGuard.FallbackLogPath, error);
+        ReleaseMutex();
+        Shutdown(1);
+    }
+
+    /// <summary>Stops timers and services and removes the tray icon; used by Exit, smoke and "Restart to update".</summary>
+    private void DisposeServices(string reason)
+    {
         Log.Info($"shutdown: {reason}");
         _shuttingDown = true;
+        _robot?.Dispose();
+        _updates?.Dispose();
         _hub?.Dispose();
         _tray?.Dispose();
         _theme?.Dispose();
         _settings?.Dispose();
         _widget?.Close();
-        Shutdown(0);
     }
 
     protected override void OnExit(ExitEventArgs e)
