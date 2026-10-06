@@ -27,6 +27,8 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - Looped back to the coder: B1, B2, 5 non-blockers and 3 of the separate items (no-data copy, account switch, Probe). Also "don't kill an in-flight spawn" (separate #3).
 - 2026-10-07: loop-back merged (4ce14f5). Re-run: 0 warnings; Core 107/107, App 196/196; default-off smoke spawned 0 new claude.exe, 0 UNHANDLED.
 
+- 2026-10-07: review pass 2. All pass-1 fixes were confirmed. 2 new blockers: overlapping spawns, and `TryRead` throwing on an out-of-range `fetchedAtMs`. Looped back, together with the in-flight marker and the unreadable-state skip.
+
 ## State
 
 - In flight: none.
@@ -53,11 +55,6 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Evidence**: the coder's report (real `claude auth status` exits 1 with `loggedIn:false`).
   - **Alternatives rejected**: none.
 
-## Incidents
-
-- 2026-10-06, error: the installed v1 0.1.0 with polling on by default ran one `/usage` spawn. During it, `.credentials.json` was rewritten and the standalone CLI ended signed out. Probable upstream cause: #95822.
-  - The App also hid Claude when no Snapshot existed, so the user saw "no Claude Code".
-  - Root process cause: the soak (2.5 h with fresh tokens) didn't cover token expiry. Resolved by ticket 020.
 - **What**:
   - Separate items #1 (no-data copy while polling is on), #2 (account switch), #3 (don't kill an in-flight spawn on cancel) and #4 (Probe) are fixed in this round rather than deferred.
   - #5 (is `claude auth status` local with an expired token?) is a measurement to take after Walter's next `/login`, once the token is in a known state.
@@ -77,3 +74,18 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Why**: each one strengthens the guarantee that the post-check always reaches the hub.
   - **Evidence**: the coder's report and the tests.
   - **Alternatives rejected**: none.
+
+- **What**:
+  - A process-wide spawn gate (`ClaudeUsagePoller.SpawnGate`) is held from the pre-check through the post-check.
+  - An in-flight marker file is resolved at startup with a local auth check.
+  - `TryRead` can never throw.
+  - An unreadable state skips one interval.
+  - **Why**: review pass 2 found overlapping spawns after "no kill on cancel" (B1) and a throwing `TryRead` (B2). Exiting the app mid-spawn lost the post-check.
+  - **Evidence**: review pass 2.
+  - **Alternatives rejected**: awaiting the old loop task (fragile across reconfigure paths).
+
+## Incidents
+
+- 2026-10-06, error: the installed v1 0.1.0 with polling on by default ran one `/usage` spawn. During it, `.credentials.json` was rewritten and the standalone CLI ended signed out. Probable upstream cause: #95822.
+  - The App also hid Claude when no Snapshot existed, so the user saw "no Claude Code".
+  - Root process cause: the soak (2.5 h with fresh tokens) didn't cover token expiry. Resolved by ticket 020.
