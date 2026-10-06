@@ -224,12 +224,44 @@ public sealed class UpdateServiceTests
         Assert.Equal(["shutdown", "apply"], order);
     }
 
+    [Fact]
+    public async Task Failed_restart_reports_through_the_hook_without_throwing()
+    {
+        var order = new List<string>();
+        var boom = new InvalidOperationException("apply failed");
+        var updater = new OrderedUpdater(order) { Available = "0.2.0", ApplyError = boom };
+        UpdateService? service = null;
+        Exception? reported = null;
+        service = new UpdateService(updater, () => false, new FakeDelays().Delay)
+        {
+            BeforeRestart = () => order.Add("shutdown"),
+            AfterRestartFailed = e =>
+            {
+                order.Add($"failed:{service!.State}");
+                reported = e;
+            },
+        };
+        using (service)
+        {
+            await service.CheckNowAsync();
+            service.RestartToUpdate();
+        }
+        Assert.Equal(["shutdown", "apply", "failed:Failed"], order);
+        Assert.Same(boom, reported);
+    }
+
     private sealed class OrderedUpdater(List<string> order) : IUpdater
     {
         public string? Available { get; set; }
+        public Exception? ApplyError { get; set; }
         public bool IsInstalled => true;
         public Task<string?> CheckForUpdatesAsync() => Task.FromResult(Available);
         public Task DownloadUpdatesAsync() => Task.CompletedTask;
-        public void ApplyUpdatesAndRestart() => order.Add("apply");
+        public void ApplyUpdatesAndRestart()
+        {
+            order.Add("apply");
+            if (ApplyError is { } e)
+                throw e;
+        }
     }
 }
