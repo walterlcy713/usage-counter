@@ -96,6 +96,7 @@ Added by "How should QuotaBot get Claude Usage after polling signed out the CLI?
 | Robot reminder Bubble (≤ once per 24 h) | `My Claude numbers are {age} old — turn on usage polling in the tray?` | `我的 Claude 數字已是{age}前的了，要在系統匣開啟用量輪詢嗎？` |
 | First-run tray balloon (once) | `QuotaBot shows Claude numbers from Claude Code's cache, which only updates when Claude Code checks usage. For live numbers, turn on Claude usage polling in the tray.` | `QuotaBot 從 Claude Code 的快取顯示 Claude 數字，只會在 Claude Code 查詢用量時更新。如需即時數字，請在系統匣開啟 Claude 用量輪詢。` |
 | Notice: polling on, CLI signed out (pre-check) | `Claude Code CLI isn't signed in — run claude, then /login. (Desktop sign-in is separate.)` | `Claude Code CLI 未登入，請執行 claude 再輸入 /login（Desktop 的登入是分開的）。` |
+| Notice: polling blocked (an interrupted check couldn't be confirmed) | `Claude usage polling is paused: QuotaBot couldn't confirm the Claude Code CLI sign-in after an interrupted check. It will try again next start.` | `Claude 用量輪詢已暫停：上次檢查中斷後，QuotaBot 未能確認 Claude Code CLI 的登入狀態，下次啟動時會再檢查。` |
 | Notice: polling on, CLI not found | `Claude Code CLI not found — polling is paused.` | `找不到 Claude Code CLI，輪詢已暫停。` |
 | Toast and notice: polling auto-disabled (post-check) | `Claude usage polling was turned off: the Claude Code CLI got signed out while QuotaBot checked usage. Sign in again with /login — the Desktop app isn't affected.` | `已關閉 Claude 用量輪詢：QuotaBot 查詢用量時 Claude Code CLI 被登出了。請用 /login 重新登入，Desktop 應用程式不受影響。` |
 | Consent dialog title | `Turn on Claude usage polling?` | `開啟 Claude 用量輪詢？` |
