@@ -35,11 +35,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - smoke: default-off plus a marker with polling off, both without `--no-claude-spawn`. 0 new claude.exe, 0 auth-status lines, and the marker was kept.
 - 2026-10-07: confirmation pass 4 came back **clean**. The 3 small in-change items were fixed by the coder in f599eaf and merged: paused notice after a toggle, no misleading WARN, a single auto-disable. Re-run: 0 warnings; Core 117/117, App 210/210; default-off smoke spawned 0 new claude.exe.
 - 2026-10-07: the final confirmation found that deleting the marker inside the gate (an item suggested by the reviewer) reopened the exit window. It was reverted to marker-until-handled, with a static `SignOutReported` flag preventing the double auto-disable (3f0c6be, merged). Re-run: 0 warnings; Core 118/118, App 210/210; default-off smoke spawned 0 new claude.exe.
+- 2026-10-07: the confirmation of 3f0c6be came back **clean**. Fixed one cosmetic non-blocker: the marker-route pre-check also sets the flag (110f178, merged). Re-run: 0 warnings; Core 119/119, App 210/210; default-off smoke spawned 0 new claude.exe.
 
 ## State
 
 - In flight: none.
-- Next move: reviewer confirms the f599eaf delta; merge into `master`; re-pack 0.1.1.
+- Next move: reviewer confirms the 110f178 delta; merge into `master`; re-pack 0.1.1.
 
 ## Decisions made autonomously
 
