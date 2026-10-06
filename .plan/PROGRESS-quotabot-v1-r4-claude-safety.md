@@ -25,11 +25,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - B3: claims were overstated.
   - The tech-lead fixed the docs (settings v2 heading, consent rule, the polling-on no-data copy, the `{minutes}` consent copy).
   - Looped back to the coder: B1, B2, 5 non-blockers and 3 of the separate items (no-data copy, account switch, Probe). Also "don't kill an in-flight spawn" (separate #3).
+- 2026-10-07: loop-back merged (4ce14f5). Re-run: 0 warnings; Core 107/107, App 196/196; default-off smoke spawned 0 new claude.exe, 0 UNHANDLED.
 
 ## State
 
 - In flight: none.
-- Next move: self-review loop; merge into `master`; re-pack 0.1.1.
+- Next move: review pass 2; merge into `master`; re-pack 0.1.1.
 
 ## Decisions made autonomously
 
@@ -67,3 +68,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Why**: consent must not be bypassable.
   - **Evidence**: review non-blocker 3.
   - **Alternatives rejected**: documenting a file edit as consent.
+- **What**: accepted the loop-back decisions:
+  - catch-and-convert in the poller instead of try/finally;
+  - a failed state read in the loop doesn't count as a logout;
+  - `SettingsService` exposes `LoadWarnings`;
+  - a live reload writes corrected values back;
+  - `ClaudeAuthStatus` also never kills on cancel.
+  - **Why**: each one strengthens the guarantee that the post-check always reaches the hub.
+  - **Evidence**: the coder's report and the tests.
+  - **Alternatives rejected**: none.
