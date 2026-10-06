@@ -56,6 +56,8 @@ while (true)
     {
         at = now,
         decision = report.Decision,
+        authBefore = report.AuthBefore,
+        authAfter = report.AuthAfter,
         cacheAgeMinutes = report.CacheAgeBefore is { } age ? Math.Round(age.TotalMinutes, 1) : (double?)null,
         command = report.Command is { } c
             ? new { outcome = c.Outcome, exit = c.ExitCode, seconds = Math.Round(c.Duration.TotalSeconds, 2), detail = c.Detail }
@@ -67,6 +69,12 @@ while (true)
         sameAccountAsStart = account == startAccount,
     });
 
+    if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
+    {
+        // The spawn signed the CLI out (decision 020): never poll again in this run.
+        Log(new { at = DateTimeOffset.Now, stopped = "claude CLI was signed out during /usage; probe stopped" });
+        break;
+    }
     if (once || DateTimeOffset.Now + interval > deadline)
         break;
     await Task.Delay(interval);

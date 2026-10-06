@@ -57,12 +57,16 @@ public sealed class SettingsStore
         _migrations = migrations;
     }
 
+    /// <summary>Values the last <see cref="Load"/> or <see cref="TryRead"/> had to correct, for a WARN log.</summary>
+    public IReadOnlyList<string> LastLoadWarnings { get; private set; } = [];
+
     /// <summary>Set when the last <see cref="Load"/> moved a broken file to <c>.bad</c>, with the reason.</summary>
     public string? LastLoadIssue { get; private set; }
 
     public AppSettings Load()
     {
         LastLoadIssue = null;
+        LastLoadWarnings = [];
         if (!File.Exists(_path))
             return new AppSettings();
 
@@ -89,6 +93,7 @@ public sealed class SettingsStore
     {
         settings = new AppSettings();
         error = null;
+        LastLoadWarnings = [];
         if (!File.Exists(_path))
             return true;
         try
@@ -117,16 +122,17 @@ public sealed class SettingsStore
         }
 
         var settings = root.Deserialize<AppSettings>(JsonOptions) ?? new AppSettings();
-        Normalize(settings);
+        LastLoadWarnings = Normalize(settings);
         return settings;
     }
 
     private AppSettings LoadFrom(string text)
     {
         var settings = Parse(text, out var migrated, out var version);
-        if (migrated)
+        if (migrated || LastLoadWarnings.Count > 0)
         {
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(_path) ?? ".", $"settings.v{version}.json"), text);
+            if (migrated)
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(_path) ?? ".", $"settings.v{version}.json"), text);
             Save(settings);
         }
         return settings;
@@ -142,9 +148,13 @@ public sealed class SettingsStore
         File.Move(tmp, _path, overwrite: true);
     }
 
+    public const string PollingNeedsConsent = "polling needs consent; turned off";
+
     /// <summary>Fills null sections with defaults and snaps values into their allowed sets.</summary>
-    public static void Normalize(AppSettings s)
+    /// <returns>Corrections worth a WARN (a hand-edited <c>polling: true</c> without consent).</returns>
+    public static IReadOnlyList<string> Normalize(AppSettings s)
     {
+        var warnings = new List<string>();
         // Hand-edited files may hold "section": null; JSON null bypasses the property initializers.
         s.Placement ??= new();
         s.Providers ??= new();
@@ -169,5 +179,12 @@ public sealed class SettingsStore
             s.Robot.BubbleIntervalMinutes = 15;
         if (s.Advanced.ClaudePollMinutes < MinClaudePollMinutes)
             s.Advanced.ClaudePollMinutes = MinClaudePollMinutes;
+        // Polling only ever runs after the consent dialog (decision 020).
+        if (s.Providers.ClaudeCode.Polling && s.Providers.ClaudeCode.PollingConsentAt is null)
+        {
+            s.Providers.ClaudeCode.Polling = false;
+            warnings.Add(PollingNeedsConsent);
+        }
+        return warnings;
     }
 }

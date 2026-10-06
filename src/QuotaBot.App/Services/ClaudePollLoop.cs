@@ -61,11 +61,18 @@ internal sealed class ClaudePollLoop(
                 var stopwatch = Stopwatch.StartNew();
                 _lastPoll = clock();
                 var report = await poll(ct);
-                var account = (await Task.Run(readCache, ct)).AccountUuid;
-                stopwatch.Stop();
-                ct.ThrowIfCancellationRequested();
-
                 var outcome = report.Command?.Outcome;
+                // A sign-out during the poll must reach the hub even after a cancel (B1), so the account
+                // read can neither throw nor be cancelled.
+                var account = await Task.Run(() => TryReadAccount(readCache));
+                stopwatch.Stop();
+                if (ct.IsCancellationRequested)
+                {
+                    if (outcome == UsageCommandOutcome.SignedOutDuringPoll)
+                        Polled?.Invoke(report, account, stopwatch.Elapsed);
+                    return;
+                }
+
                 var wasLoggedOut = LoggedOut;
                 if (outcome == UsageCommandOutcome.LoggedOut)
                 {
@@ -93,6 +100,18 @@ internal sealed class ClaudePollLoop(
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private static string? TryReadAccount(Func<ClaudeUsageCacheState> readCache)
+    {
+        try
+        {
+            return readCache().AccountUuid;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return null;
         }
     }
 

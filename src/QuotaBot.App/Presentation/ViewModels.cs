@@ -142,8 +142,9 @@ public sealed record ProviderVm(
     {
         if (claude.NoticeKey is { } notice && !vm.LoggedOut)
             vm = vm with { LoggedOut = true, LoggedOutText = loc[notice] };
+        // No Snapshot: with the reminder active (polling off) offer both routes; with polling on, just wait.
         if (vm.Strip is null && !vm.LoggedOut)
-            vm = vm with { Hint = loc["ClaudeNoDataNotice"] };
+            vm = vm with { Hint = loc[claude.Remind ? "ClaudeNoDataNotice" : "ClaudeWaitingNotice"] };
         else if (claude.Remind && vm.Strip is not null)
             vm = vm with { Hint = loc["ClaudeStaleHint"] };
         if (claude.Remind && vm.HasHint)

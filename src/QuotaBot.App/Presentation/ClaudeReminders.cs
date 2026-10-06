@@ -29,10 +29,13 @@ public sealed class ClaudeReminders(Func<AppSettings> settings, Action<Action<Ap
         return true;
     }
 
-    /// <summary>True (and persisted) the first time Claude is Connected: the one-time intro balloon.</summary>
-    public bool TryTakeIntro(bool claudeConnected)
+    /// <summary>
+    /// True (and persisted) the first time Claude is Connected while the reminder is active: the one-time
+    /// intro balloon. With a fresh cache or polling on it waits.
+    /// </summary>
+    public bool TryTakeIntro(bool claudeConnected, DateTimeOffset? claudeObservedAt)
     {
-        if (!claudeConnected || settings().Hints.PollingIntroShown)
+        if (!claudeConnected || settings().Hints.PollingIntroShown || !Active(claudeObservedAt))
             return false;
         update(s => s.Hints.PollingIntroShown = true);
         return true;

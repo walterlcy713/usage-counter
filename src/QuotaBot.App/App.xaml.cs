@@ -119,6 +119,8 @@ public partial class App : Application
         _settings.Changed += () => Dispatcher.BeginInvoke(OnSettingsChanged);
         if (_settings.LoadIssue is { } issue)
             Log.Warn(issue);
+        foreach (var warning in _settings.LoadWarnings)
+            Log.Warn($"settings: {warning}");
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
 
@@ -283,7 +285,8 @@ public partial class App : Application
         _consentOpen = true;
         try
         {
-            var dialog = new PollingConsentWindow(Loc.Instance, ThemeService.IsDark(_settings.Current.Theme));
+            var dialog = new PollingConsentWindow(Loc.Instance, ThemeService.IsDark(_settings.Current.Theme),
+                _settings.Current.Advanced.ClaudePollMinutes);
             if (_widget is { IsLoaded: true })
                 dialog.Owner = _widget;
             var accepted = dialog.ShowDialog() == true;
@@ -325,7 +328,7 @@ public partial class App : Application
     {
         if (!_introDue || _hub is null || _tray is null || _reminders is null || _shuttingDown)
             return;
-        if (!_reminders.TryTakeIntro(_hub.IsConnected(Provider.ClaudeCode)))
+        if (!_reminders.TryTakeIntro(_hub.IsConnected(Provider.ClaudeCode), _hub.ClaudeObservedAt))
             return;
         _introDue = false;
         var message = Loc.Instance["PollingIntroBalloon"];

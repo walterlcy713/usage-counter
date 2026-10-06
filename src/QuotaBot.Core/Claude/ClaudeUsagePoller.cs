@@ -77,9 +77,32 @@ public sealed class ClaudeUsagePoller(
         if (authBefore == AuthState.Unknown)
             return new PollReport(PollDecision.AuthUnknown, cacheAge, null, before.Cached, authBefore);
 
-        var result = await runCommand(cancellationToken);
+        // The last point where a cancel still prevents the spawn.
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // From here on the post-check runs whatever happens: a failing or cancelled run becomes a Failed
+        // result instead of an exception, the state read cannot throw, and the post-check ignores the
+        // cancel (its own 10 s timeout bounds it).
+        UsageCommandResult result;
+        try
+        {
+            result = await runCommand(cancellationToken)
+                ?? new UsageCommandResult(UsageCommandOutcome.Failed, null, TimeSpan.Zero, [], "no result");
+        }
+        catch (Exception e)
+        {
+            result = new UsageCommandResult(UsageCommandOutcome.Failed, null, TimeSpan.Zero, [], $"{e.GetType().Name}: {e.Message}");
+        }
         var snapshot = SnapshotAfter(result, before.Cached, now);
-        var authAfter = await checkAuth(cancellationToken);
+        AuthState authAfter;
+        try
+        {
+            authAfter = await checkAuth(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            authAfter = AuthState.Unknown;
+        }
         if (authAfter == AuthState.SignedOut)
         {
             result = result with
@@ -99,7 +122,7 @@ public sealed class ClaudeUsagePoller(
     /// </summary>
     private Snapshot? SnapshotAfter(UsageCommandResult result, Snapshot? cachedBefore, DateTimeOffset now)
     {
-        var after = ClaudeUsageCache.Read(stateFile).Cached;
+        var after = ClaudeUsageCache.TryRead(stateFile)?.Cached;
         if (after is not null && (cachedBefore is null || after.ObservedAt > cachedBefore.ObservedAt))
             return after;
 

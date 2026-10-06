@@ -9,6 +9,25 @@ using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App.Services;
 
+/// <summary>What a Claude cache read does to the tracker.</summary>
+public static class ClaudeCacheDecision
+{
+    /// <param name="previousAccount">The account known before this read; null when none was known yet.</param>
+    /// <param name="shownObservedAt">The tracker's current Claude Snapshot time, before any forget.</param>
+    /// <returns>
+    /// Forget: a different account (or a logout) replaced a known one, so the old account's data goes.
+    /// Apply: the cache (already matched to the account by <see cref="ClaudeUsageCache"/>) is newer than what
+    /// is shown, or anything at all after a forget.
+    /// </returns>
+    public static (bool Forget, bool Apply) Decide(string? previousAccount, ClaudeUsageCacheState state, DateTimeOffset? shownObservedAt)
+    {
+        var forget = previousAccount is not null && previousAccount != state.AccountUuid;
+        var apply = state.AccountUuid is not null && state.Cached is { } cached
+            && (forget || shownObservedAt is not { } shown || cached.ObservedAt > shown);
+        return (forget, apply);
+    }
+}
+
 /// <summary>
 /// Wires the Core sources to the <see cref="UsageTracker"/>: Codex via <see cref="CodexSource"/>; Claude via
 /// Claude Code's cache, always (startup, watcher debounced 2 s, 5-minute fallback, off the UI thread), plus
@@ -136,7 +155,8 @@ public sealed class UsageHub : IDisposable
 
     private void ConfigureClaude(AppSettings s)
     {
-        var config = (s.Providers.ClaudeCode.Polling, s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
+        // Polling needs both the switch and a recorded consent (decision 020).
+        var config = (Polling: ClaudePollingSafety.PollingAllowed(s.Providers.ClaudeCode), s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
         if (_claudeConfig == config && !_claudeCliPaused)
             return;
         var wasPolling = _claudeConfig?.Polling == true;
@@ -190,8 +210,17 @@ public sealed class UsageHub : IDisposable
             (wait, ct) => Task.Delay(wait, ct));
         loop.Polled += (report, account, duration) =>
         {
-            if (!cts.IsCancellationRequested)
-                OnClaudePolled(report, account, duration);
+            // The safety path runs even after a cancel or reconfigure; everything else is dropped then.
+            if (!ClaudePollingSafety.HandleSafety(report, cts.IsCancellationRequested, _settings.Update, _toast, Loc.Instance, Log.Error))
+            {
+                if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
+                {
+                    ClaudeNoticeKey = "ClaudePollingAutoDisabled";
+                    Updated?.Invoke();
+                }
+                return;
+            }
+            OnClaudePolled(report, account, duration);
         };
         loop.Resumed += () =>
         {
@@ -309,10 +338,14 @@ public sealed class UsageHub : IDisposable
         }
 
         var accountChanged = state.AccountUuid != _claudeAccount;
+        var (forget, apply) = ClaudeCacheDecision.Decide(_claudeAccount, state, ClaudeObservedAt);
+        if (forget)
+        {
+            Log.Info("claude account changed; forgetting the previous account's usage");
+            Tracker.Forget(Provider.ClaudeCode);
+        }
         _claudeAccount = state.AccountUuid;
         UpdateClaudeConnected();
-        var apply = _claudeConnected && state.Cached is { } cached
-            && (ClaudeObservedAt is not { } shown || cached.ObservedAt > shown);
         // Claude Code rewrites its state file often; only reads that change something are logged at INFO.
         var message = $"claude cache read ({why}): decision={(apply ? "applied" : "unchanged")} seconds={seconds} " +
             $"loggedIn={state.AccountUuid is not null} snapshot={Describe(state.Cached)}";
@@ -336,7 +369,14 @@ public sealed class UsageHub : IDisposable
             $"seconds={duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} " +
             $"loggedIn={account is not null} snapshot={Describe(report.Snapshot)}");
 
-        _claudeAccount = account;
+        if (account is not null && _claudeAccount is not null && account != _claudeAccount)
+        {
+            Log.Info("claude account changed; forgetting the previous account's usage");
+            Tracker.Forget(Provider.ClaudeCode);
+        }
+        // A null account from an unreadable state file is not a logout; only NotLoggedIn says that.
+        if (account is not null || report.Decision == PollDecision.NotLoggedIn)
+            _claudeAccount = account;
         if (outcome is { } o)
             _claudeLastOutcome = o;
         ClaudeNoticeKey = ClaudePollingSafety.NoticeKeyFor(report.Decision, outcome);
@@ -362,10 +402,7 @@ public sealed class UsageHub : IDisposable
                 Log.Warn("claude CLI not found; polling paused until settings change (the cache source keeps working)");
                 break;
             case (_, UsageCommandOutcome.SignedOutDuringPoll):
-                Log.Error($"claude CLI was signed out during a /usage poll (auth status signed in -> signed out; {report.Command!.Detail}); " +
-                    "Claude usage polling turned off and consent cleared");
-                ClaudePollingSafety.AutoDisable(_settings.Update, _toast, Loc.Instance);
-                break;
+                break; // already auto-disabled by ClaudePollingSafety.HandleSafety
             case (_, not null):
                 _claudeLoggedOut = false;
                 break;
