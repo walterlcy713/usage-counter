@@ -29,11 +29,15 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
 
 - 2026-10-07: review pass 2. All pass-1 fixes were confirmed. 2 new blockers: overlapping spawns, and `TryRead` throwing on an out-of-range `fetchedAtMs`. Looped back, together with the in-flight marker and the unreadable-state skip.
 - 2026-10-07: loop-back 2 merged (5311186, 16f3622). Re-run: 0 warnings; Core 114/114, App 201/201; default-off smoke spawned 0 new claude.exe. The coder's marker-startup smoke took the SignedOut branch: auto-disable, toast, marker removed.
+- 2026-10-07: review pass 3. The pass-2 fixes were confirmed, and no `/usage` spawn path exists while polling is off. One small blocker: the marker check could start `claude auth status` while polling was off. Looped back with 5 small items; the coder fixed them in 3449145, which is now merged. Re-run:
+  - build: 0 warnings;
+  - tests: Core 116/116, App 208/208;
+  - smoke: default-off plus a marker with polling off, both without `--no-claude-spawn`. 0 new claude.exe, 0 auth-status lines, and the marker was kept.
 
 ## State
 
 - In flight: none.
-- Next move: review pass 3; merge into `master`; re-pack 0.1.1.
+- Next move: confirmation pass 4; merge into `master`; re-pack 0.1.1.
 
 ## Decisions made autonomously
 
@@ -84,6 +88,10 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Why**: review pass 2 found overlapping spawns after "no kill on cancel" (B1) and a throwing `TryRead` (B2). Exiting the app mid-spawn lost the post-check.
   - **Evidence**: review pass 2.
   - **Alternatives rejected**: awaiting the old loop task (fragile across reconfigure paths).
+- **What**: ran a 4th review pass despite the 3-iteration guideline.
+  - **Why**: each pass found a different, newly introduced finding rather than a persisting one, and this round's purpose is safety.
+  - **Evidence**: pass 1 (post-check skippable), pass 2 (overlap and throw), pass 3 (marker check while off).
+  - **Alternatives rejected**: shipping with a known broken promise.
 
 ## Incidents
 
