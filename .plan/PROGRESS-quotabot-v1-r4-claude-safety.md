@@ -32,11 +32,6 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Evidence**: on 2026-10-07, two netstat-sampled runs with and without proxy env both showed only `100.105.152.111:8888`.
   - **Alternatives rejected**: injecting the proxy (unnecessary, and machine-specific).
 
-## Incidents
-
-- 2026-10-06, error: the installed v1 0.1.0 with polling on by default ran one `/usage` spawn. During it, `.credentials.json` was rewritten and the standalone CLI ended signed out. Probable upstream cause: #95822.
-  - The App also hid Claude when no Snapshot existed, so the user saw "no Claude Code".
-  - Root process cause: the soak (2.5 h with fresh tokens) didn't cover token expiry. Resolved by ticket 020.
 - **What**: accepted the coder's deviations.
   - Auth-status parsing: `loggedIn:false` means SignedOut regardless of the exit code. The real CLI exits 1 when signed out, so the brief's "non-zero means Unknown" would never detect a sign-out. It uses `--json`.
   - The Probe-compatible poller constructor, which now has the safety checks wired in.
@@ -49,3 +44,9 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - **Why**: deviation 1 is required for the safeguard to work at all. The others are consistent with ticket 020 and spec §3.2.
   - **Evidence**: the coder's report (real `claude auth status` exits 1 with `loggedIn:false`).
   - **Alternatives rejected**: none.
+
+## Incidents
+
+- 2026-10-06, error: the installed v1 0.1.0 with polling on by default ran one `/usage` spawn. During it, `.credentials.json` was rewritten and the standalone CLI ended signed out. Probable upstream cause: #95822.
+  - The App also hid Claude when no Snapshot existed, so the user saw "no Claude Code".
+  - Root process cause: the soak (2.5 h with fresh tokens) didn't cover token expiry. Resolved by ticket 020.
