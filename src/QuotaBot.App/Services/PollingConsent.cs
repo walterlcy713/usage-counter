@@ -108,9 +108,9 @@ public static class ClaudePollingSafety
     /// <summary>The Card notice a poll leaves behind, or null when the poll clears any notice.</summary>
     public static string? NoticeKeyFor(PollDecision decision, UsageCommandOutcome? outcome) => (decision, outcome) switch
     {
+        (_, UsageCommandOutcome.SignedOutDuringPoll) => "ClaudePollingAutoDisabled",
         (PollDecision.CliSignedOut, _) => "ClaudeCliSignedOutNotice",
         (_, UsageCommandOutcome.CliNotFound) => "ClaudeCliNotFoundNotice",
-        (_, UsageCommandOutcome.SignedOutDuringPoll) => "ClaudePollingAutoDisabled",
         _ => null,
     };
 }

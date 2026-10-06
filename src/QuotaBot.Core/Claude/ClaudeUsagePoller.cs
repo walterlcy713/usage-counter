@@ -108,6 +108,14 @@ public sealed class ClaudeUsagePoller(
         CancellationToken cancellationToken)
     {
         var authBefore = await checkAuth(cancellationToken);
+        if (authBefore == AuthState.SignedOut && ClaudeSpawnMarker.Exists(inflightMarker))
+        {
+            // A spawn whose post-check never confirmed the sign-in, and now the CLI is signed out: treat it as a
+            // sign-out during that poll. The marker stays for the handler to remove after the auto-disable.
+            var signedOut = new UsageCommandResult(UsageCommandOutcome.SignedOutDuringPoll, null, TimeSpan.Zero, [],
+                "pre-check signed out with claude-spawn-inflight present");
+            return new PollReport(PollDecision.CliSignedOut, cacheAge, signedOut, before.Cached, authBefore);
+        }
         if (authBefore == AuthState.SignedOut)
             return new PollReport(PollDecision.CliSignedOut, cacheAge, null, before.Cached, authBefore);
         if (authBefore == AuthState.Unknown)

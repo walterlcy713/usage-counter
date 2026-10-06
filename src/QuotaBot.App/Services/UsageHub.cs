@@ -63,7 +63,8 @@ public sealed class UsageHub : IDisposable
     private UsageCommandOutcome? _claudeLastOutcome;
     private readonly IToastSink _toast;
     private readonly string? _inflightMarker;
-    private bool _markerBlocked;
+    private readonly InflightMarkerGate _markerGate;
+    private bool _markerCheckLogged;
     private volatile bool _disposed;
 
     private static readonly TimeSpan CacheDebounce = TimeSpan.FromSeconds(2);
@@ -76,6 +77,11 @@ public sealed class UsageHub : IDisposable
     public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast, string? inflightMarker)
     {
         _inflightMarker = inflightMarker;
+        _markerGate = new InflightMarkerGate(inflightMarker,
+            ct => ClaudePaths.FindCli() is { } cli
+                ? ClaudeAuthStatus.CheckAsync(cli, settings.Current.Advanced.ClaudeConfigDir, ClaudeAuthStatus.DefaultTimeout, ct)
+                : Task.FromResult(AuthState.Unknown),
+            settings.Update, toast, Loc.Instance, Log.Error, Log.Warn);
         _dispatcher = dispatcher;
         _settings = settings;
         _noClaudeSpawn = noClaudeSpawn;
@@ -99,45 +105,21 @@ public sealed class UsageHub : IDisposable
 
     public void Start()
     {
-        if (ClaudeSpawnMarker.Exists(_inflightMarker))
-        {
-            // The App exited between a spawn and its post-check: redo it before any polling.
-            _markerBlocked = true;
-            _ = CheckInflightMarkerAsync();
-        }
         Reconfigure();
         _tick.Start();
     }
 
-    private async Task CheckInflightMarkerAsync()
+    /// <summary>The in-flight marker check finished (any thread): apply its notice and re-evaluate polling.</summary>
+    private void OnMarkerResolved() => _dispatcher.BeginInvoke(() =>
     {
-        Log.Info($"claude-spawn-inflight found at startup ({_inflightMarker}); running claude auth status once");
-        var configDir = _settings.Current.Advanced.ClaudeConfigDir;
-        bool allowed;
-        var signedOut = false;
-        try
-        {
-            allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(_inflightMarker!,
-                ct => ClaudePaths.FindCli() is { } cli
-                    ? ClaudeAuthStatus.CheckAsync(cli, configDir, ClaudeAuthStatus.DefaultTimeout, ct)
-                    : Task.FromResult(AuthState.Unknown),
-                _settings.Update, _toast, Loc.Instance, message => { signedOut = true; Log.Error(message); }, Log.Warn);
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"claude-spawn-inflight check failed; polling not started this session: {e.GetType().Name}: {e.Message}");
-            allowed = false;
-        }
         if (_disposed)
             return;
-        var markerGone = !ClaudeSpawnMarker.Exists(_inflightMarker);
-        Log.Info($"claude-spawn-inflight check done: pollingAllowed={allowed} markerRemoved={markerGone}");
-        if (signedOut)
-            ClaudeNoticeKey = "ClaudePollingAutoDisabled";
-        _markerBlocked = !allowed;
-        _claudeCliPaused = true; // force ConfigureClaude to re-evaluate
+        Log.Info($"claude-spawn-inflight check done: blocked={_markerGate.Blocked} " +
+            $"markerRemoved={!ClaudeSpawnMarker.Exists(_inflightMarker)}");
+        if (_markerGate.NoticeKey is { } notice)
+            ClaudeNoticeKey = notice;
         Reconfigure();
-    }
+    });
 
     /// <summary>Applies the current settings: Codex home, Claude polling, interval, config dir, threshold.</summary>
     public void Reconfigure()
@@ -196,8 +178,18 @@ public sealed class UsageHub : IDisposable
     private void ConfigureClaude(AppSettings s)
     {
         // Polling needs both the switch and a recorded consent (decision 020).
-        var config = (Polling: ClaudePollingSafety.PollingAllowed(s.Providers.ClaudeCode) && !_markerBlocked,
-            s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
+        // A leftover in-flight marker is resolved before the first poll, and only once polling is allowed:
+        // with polling off no process runs at all, and the marker stays.
+        var allowed = ClaudePollingSafety.PollingAllowed(s.Providers.ClaudeCode);
+        var markerReady = !allowed || _markerGate.ReadyToPoll(OnMarkerResolved);
+        if (allowed && !markerReady && !_markerGate.Blocked && !_markerCheckLogged)
+        {
+            _markerCheckLogged = true;
+            Log.Info($"claude-spawn-inflight found ({_inflightMarker}); running claude auth status once before polling");
+        }
+        if (!allowed && ClaudeNoticeKey == "ClaudePollingPausedNotice")
+            ClaudeNoticeKey = null;
+        var config = (Polling: allowed && markerReady, s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
         if (_claudeConfig == config && !_claudeCliPaused)
             return;
         var wasPolling = _claudeConfig?.Polling == true;
@@ -221,7 +213,7 @@ public sealed class UsageHub : IDisposable
         // Turning polling on clears every notice; turning it off keeps only the auto-disabled one.
         if (config.Polling && !wasPolling)
             ClaudeNoticeKey = null;
-        else if (!config.Polling && ClaudeNoticeKey != "ClaudePollingAutoDisabled")
+        else if (!config.Polling && ClaudeNoticeKey is not ("ClaudePollingAutoDisabled" or "ClaudePollingPausedNotice"))
             ClaudeNoticeKey = null;
         if (!config.Polling)
             _claudeLoggedOut = false;

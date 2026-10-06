@@ -102,4 +102,5 @@
   <data name="ConsentTurnOn" xml:space="preserve"><value>開啟</value></data>
   <data name="ConsentCancel" xml:space="preserve"><value>取消</value></data>
   <data name="ClaudeWaitingNotice" xml:space="preserve"><value>正在等待 Claude 用量…</value></data>
+  <data name="ClaudePollingPausedNotice" xml:space="preserve"><value>Claude 用量輪詢已暫停：上次檢查中斷後，QuotaBot 未能確認 Claude Code CLI 的登入狀態，下次啟動時會再檢查。</value></data>
 </root>

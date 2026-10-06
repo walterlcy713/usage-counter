@@ -261,6 +261,100 @@ public sealed class ClaudeSafetyTests
         Assert.True(File.Exists(dir.Marker));
     }
 
+    private static InflightMarkerGate Gate(string marker, Func<AuthState> auth, Store store, Action<string> log, Func<int> onCheck) =>
+        new(marker, _ => { onCheck(); return Task.FromResult(auth()); }, store.Update, new FakeToast(), En, log, log);
+
+    [Fact]
+    public void Marker_and_polling_off_runs_no_check_and_keeps_the_marker()
+    {
+        using var dir = new MarkerDir();
+        var checks = 0;
+        // Polling off: the hub never asks the gate, so constructing it must not check anything.
+        _ = Gate(dir.Marker, () => AuthState.SignedIn, new Store(), _ => { }, () => ++checks);
+
+        Assert.Equal(0, checks);
+        Assert.True(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public async Task Marker_is_resolved_before_the_first_poll_once_polling_is_allowed()
+    {
+        using var dir = new MarkerDir();
+        var checks = 0;
+        var resolved = 0;
+        var auth = new TaskCompletionSource<AuthState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new InflightMarkerGate(dir.Marker, _ => { ++checks; return auth.Task; }, new Store().Update, new FakeToast(), En,
+            _ => { }, _ => { });
+
+        Assert.False(gate.ReadyToPoll(() => resolved++)); // starts the check; no poll yet
+        Assert.False(gate.ReadyToPoll(() => resolved++)); // still pending: no second check
+        auth.SetResult(AuthState.SignedIn);
+        await gate.Pending!.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, checks);
+        Assert.Equal(1, resolved);
+        Assert.True(gate.ReadyToPoll(() => resolved++));
+        Assert.False(File.Exists(dir.Marker));
+        Assert.Null(gate.NoticeKey);
+    }
+
+    [Fact]
+    public async Task Unknown_marker_check_blocks_polling_with_the_paused_notice()
+    {
+        using var dir = new MarkerDir();
+        var gate = Gate(dir.Marker, () => AuthState.Unknown, new Store(), _ => { }, () => 0);
+
+        Assert.False(gate.ReadyToPoll(() => { }));
+        await gate.Pending!;
+
+        Assert.False(gate.ReadyToPoll(() => { }));
+        Assert.True(gate.Blocked);
+        Assert.Equal("ClaudePollingPausedNotice", gate.NoticeKey);
+        Assert.True(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public async Task Signed_out_marker_check_sets_the_auto_disabled_notice()
+    {
+        using var dir = new MarkerDir();
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        store.Settings.Providers.ClaudeCode.PollingConsentAt = Now;
+        var gate = Gate(dir.Marker, () => AuthState.SignedOut, store, _ => { }, () => 0);
+
+        gate.ReadyToPoll(() => { });
+        await gate.Pending!;
+
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Equal("ClaudePollingAutoDisabled", gate.NoticeKey);
+        Assert.False(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public void Without_a_marker_the_gate_is_ready_at_once()
+    {
+        var gate = Gate(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), () => AuthState.SignedOut, new Store(), _ => { }, () => 0);
+        Assert.True(gate.ReadyToPoll(() => { }));
+        Assert.Null(gate.Pending);
+    }
+
+    [Fact]
+    public void Paused_notice_replaces_the_waiting_line()
+    {
+        var vm = ProviderVm.Build(En, [], Now, claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: "ClaudePollingPausedNotice")).Single();
+
+        Assert.Equal(En["ClaudePollingPausedNotice"], vm.LoggedOutText);
+        Assert.False(vm.HasHint);
+    }
+
+    [Fact]
+    public void Signed_out_pre_check_with_marker_gets_the_auto_disabled_notice()
+    {
+        var result = new UsageCommandResult(UsageCommandOutcome.SignedOutDuringPoll, null, TimeSpan.Zero, [], null);
+        Assert.Equal("ClaudePollingAutoDisabled", ClaudePollingSafety.NoticeKeyFor(PollDecision.CliSignedOut, UsageCommandOutcome.SignedOutDuringPoll));
+        Assert.NotNull(result);
+    }
+
     [Fact]
     public async Task No_marker_means_no_check()
     {

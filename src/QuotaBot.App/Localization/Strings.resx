@@ -102,4 +102,5 @@
   <data name="ConsentTurnOn" xml:space="preserve"><value>Turn on</value></data>
   <data name="ConsentCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ClaudeWaitingNotice" xml:space="preserve"><value>Waiting for Claude usage…</value></data>
+  <data name="ClaudePollingPausedNotice" xml:space="preserve"><value>Claude usage polling is paused: QuotaBot couldn't confirm the Claude Code CLI sign-in after an interrupted check. It will try again next start.</value></data>
 </root>

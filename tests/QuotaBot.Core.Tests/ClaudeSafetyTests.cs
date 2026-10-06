@@ -234,16 +234,25 @@ public sealed class ClaudeSafetyTests : IDisposable
             _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
 
         var firstPoll = first.PollAsync(Now, CancellationToken.None);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var secondPoll = second.PollAsync(Now, CancellationToken.None);
-        await Task.Delay(100);
-        Assert.False(secondPoll.IsCompleted);
-        Assert.Equal(0, secondSpawns);
+        PollReport report;
+        // The gate is static: release the first spawn even when an assertion fails, so no later test hangs.
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var secondPoll = second.PollAsync(Now, CancellationToken.None);
+            await Task.Delay(100);
+            Assert.False(secondPoll.IsCompleted);
+            Assert.Equal(0, secondSpawns);
 
-        WriteState(Now.AddSeconds(-1)); // the first spawn refreshed Claude Code's cache
-        release.SetResult();
-        await firstPoll.WaitAsync(TimeSpan.FromSeconds(5));
-        var report = await secondPoll.WaitAsync(TimeSpan.FromSeconds(5));
+            WriteState(Now.AddSeconds(-1)); // the first spawn refreshed Claude Code's cache
+            release.TrySetResult();
+            await firstPoll.WaitAsync(TimeSpan.FromSeconds(5));
+            report = await secondPoll.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
 
         Assert.Equal(PollDecision.UsedCache, report.Decision);
         Assert.Equal((1, 0), (firstSpawns, secondSpawns));
@@ -265,13 +274,19 @@ public sealed class ClaudeSafetyTests : IDisposable
             _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
 
         var firstPoll = first.PollAsync(Now, CancellationToken.None);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        using var cts = new CancellationTokenSource();
-        var secondPoll = second.PollAsync(Now, cts.Token);
-        cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondPoll);
-        release.SetResult();
-        await firstPoll;
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource();
+            var secondPoll = second.PollAsync(Now, cts.Token);
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondPoll);
+        }
+        finally
+        {
+            release.TrySetResult(); // never leave the static gate held
+        }
+        await firstPoll.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(0, secondSpawns);
     }
 
@@ -315,6 +330,38 @@ public sealed class ClaudeSafetyTests : IDisposable
 
         Assert.True(seenDuringSpawn);
         Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public async Task Signed_out_pre_check_with_a_leftover_marker_counts_as_signed_out_during_poll()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, ClaudeSpawnMarker.FileName);
+        File.WriteAllText(marker, "2026-10-07T11:00:00+08:00");
+        var spawns = 0;
+        var poller = new ClaudeUsagePoller(StateFile,
+            _ => { spawns++; return Task.FromResult(new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null)); },
+            _ => Task.FromResult(AuthState.SignedOut), TimeSpan.FromMinutes(15), () => true, marker);
+
+        var report = await poller.PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
+        Assert.Equal(0, spawns);
+        Assert.True(File.Exists(marker)); // the handler deletes it after the auto-disable
+    }
+
+    [Fact]
+    public async Task Signed_out_pre_check_without_a_marker_is_just_a_notice()
+    {
+        WriteState(Now.AddHours(-5));
+        var poller = new ClaudeUsagePoller(StateFile,
+            _ => Task.FromResult(new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null)),
+            _ => Task.FromResult(AuthState.SignedOut), TimeSpan.FromMinutes(15), () => true, Path.Combine(_dir, ClaudeSpawnMarker.FileName));
+
+        var report = await poller.PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.CliSignedOut, report.Decision);
+        Assert.Null(report.Command);
     }
 
     [Fact]
