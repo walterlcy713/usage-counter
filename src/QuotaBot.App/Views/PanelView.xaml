@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:QuotaBot.App.Controls"
              xmlns:v="clr-namespace:QuotaBot.App.Views"
+             xmlns:p="clr-namespace:QuotaBot.App.Presentation"
              FontFamily="Segoe UI Variable, Segoe UI, Microsoft JhengHei UI"
              FontSize="12"
              UseLayoutRounding="True"
@@ -32,7 +33,12 @@
                                          Percent="{Binding Strip.Percent}" RingBrush="{Binding Strip.Brush}" />
                             <StackPanel VerticalAlignment="Center">
                                 <!-- Runs touch on purpose: XAML whitespace between them would add a space; StripGap supplies it only when "NN%" is shown. -->
-                                <TextBlock><Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" /><Run Text="{Binding StripGap, Mode=OneWay}" /><Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /></TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock><Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" /><Run Text="{Binding StripGap, Mode=OneWay}" /><Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /></TextBlock>
+                                    <!-- Claude polling reminder: the ⏳ marker, with the hint as its tooltip -->
+                                    <TextBlock FontSize="10.5" Text=" ⏳" ToolTip="{Binding Hint}" Background="Transparent"
+                                               Visibility="{Binding HasStripHint, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
                                 <TextBlock FontSize="10.5" Text="{Binding StripLine2}"
                                            Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                             </StackPanel>
@@ -58,6 +64,15 @@
                             <TextBlock FontSize="10.5" Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding LoggedOutText}"
                                        Visibility="{Binding LoggedOut, Converter={StaticResource BoolToVisibility}}"
                                        Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            <!-- Claude polling reminder: "may be out of date" or "no data", then the consent link -->
+                            <TextBlock FontSize="10.5" Margin="0,0,0,2" TextWrapping="Wrap" Text="{Binding Hint}"
+                                       Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}"
+                                       Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                            <TextBlock FontSize="10.5" Margin="0,0,0,6"
+                                       Visibility="{Binding HasHintLink, Converter={StaticResource BoolToVisibility}}">
+                                <Hyperlink Foreground="{x:Static p:Palette.LinkBrush}"
+                                           Command="{Binding DataContext.TurnOnPollingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"><Run Text="{Binding HintLink, Mode=OneWay}" /></Hyperlink>
+                            </TextBlock>
                             <ItemsControl ItemsSource="{Binding Windows}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

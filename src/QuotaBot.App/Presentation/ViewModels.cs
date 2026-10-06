@@ -19,6 +19,8 @@ public static class Palette
     public static readonly SolidColorBrush WarnBrush = Frozen(Warn);
     public static readonly SolidColorBrush HotBrush = Frozen(Hot);
     public static readonly SolidColorBrush MutedBrush = Frozen(Muted);
+    /// <summary>Links (the Card's "Turn on polling…"): readable on both the dark and the light panel.</summary>
+    public static readonly SolidColorBrush LinkBrush = Frozen(Color.FromRgb(0x4A, 0x9E, 0xE8));
 
     public static SolidColorBrush Frozen(Color color)
     {
@@ -49,6 +51,12 @@ public sealed record RingVm(double Percent, RingLevel Level, string PercentText,
         window.IsReset);
 }
 
+/// <summary>Claude state the tracker does not know (decision 020).</summary>
+/// <param name="Shown">Claude Code is Connected and visible.</param>
+/// <param name="Remind">The polling reminder is active (<see cref="ClaudeReminders.Active"/>).</param>
+/// <param name="NoticeKey">A polling notice (CLI signed out, CLI not found, auto-disabled), or null.</param>
+public sealed record ClaudeExtras(bool Shown, bool Remind, string? NoticeKey);
+
 public sealed record ProviderVm(
     string Name,
     bool Stale,
@@ -72,6 +80,22 @@ public sealed record ProviderVm(
 
     public bool HasStrip => Strip is not null;
 
+    /// <summary>The Claude polling hint line (Card) and ⏳ tooltip (Strip); empty when there is none.</summary>
+    public string Hint { get; init; } = "";
+
+    /// <summary>The clickable "Turn on polling…" text after the hint; empty when the hint has no link.</summary>
+    public string HintLink { get; init; } = "";
+
+    public bool HasHint => Hint.Length > 0;
+
+    public bool HasHintLink => HintLink.Length > 0;
+
+    /// <summary>The Strip ⏳ marker: a hint on a pill that has a ring.</summary>
+    public bool HasStripHint => HasHint && HasStrip;
+
+    /// <summary>Strip line 2 of a notice-only block.</summary>
+    public string StripNotice { get; init; } = "/login";
+
     /// <summary>Strip line 1; empty for a notice-only block.</summary>
     public string StripPercentText => Strip?.PercentText ?? "";
 
@@ -79,26 +103,53 @@ public sealed record ProviderVm(
     public string StripGap => Strip is null ? "" : " ";
 
     /// <summary>Strip line 2: time to Reset, or "/login" for a notice-only block.</summary>
-    public string StripLine2 => Strip?.ResetText ?? "/login";
+    public string StripLine2 => Strip?.ResetText ?? StripNotice;
 
     /// <param name="noticeOnly">
     /// Providers that are Connected but logged out with no Snapshot yet: they get a header-and-notice
     /// block with no rings. Ignored for a Provider that has a view.
     /// </param>
+    /// <param name="claude">
+    /// Claude's polling hint and notice. A shown Claude without a Snapshot gets a block with the "no data"
+    /// line, so Claude is always visible while Connected.
+    /// </param>
     public static IReadOnlyList<ProviderVm> Build(Loc loc, IReadOnlyList<ProviderView> views, DateTimeOffset now,
-        IReadOnlyList<Provider>? noticeOnly = null)
+        IReadOnlyList<Provider>? noticeOnly = null, ClaudeExtras? claude = null)
     {
         var byProvider = views.ToDictionary(v => v.Provider);
         var order = new[] { Provider.ClaudeCode, Provider.Codex };
         var result = new List<ProviderVm>();
         foreach (var provider in order)
         {
+            ProviderVm? vm = null;
             if (byProvider.TryGetValue(provider, out var view))
-                result.Add(FromView(loc, view, now));
+                vm = FromView(loc, view, now);
             else if (noticeOnly?.Contains(provider) == true)
-                result.Add(new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", true, loc["LoggedOutNotice"], null, []));
+                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", true, loc["LoggedOutNotice"], null, []);
+            else if (provider == Provider.ClaudeCode && claude is { Shown: true })
+                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", false, "", null, []) { StripNotice = "/usage" };
+
+            if (vm is not null && provider == Provider.ClaudeCode && claude is not null)
+                vm = WithClaudeExtras(loc, vm, claude);
+            if (vm is not null)
+                result.Add(vm);
         }
         return result;
+    }
+
+    /// <summary>Adds the polling notice line, the hint line ("may be out of date" or "no data") and its link.</summary>
+    private static ProviderVm WithClaudeExtras(Loc loc, ProviderVm vm, ClaudeExtras claude)
+    {
+        if (claude.NoticeKey is { } notice && !vm.LoggedOut)
+            vm = vm with { LoggedOut = true, LoggedOutText = loc[notice] };
+        // No Snapshot: with the reminder active (polling off) offer both routes; with polling on, just wait.
+        if (vm.Strip is null && !vm.LoggedOut)
+            vm = vm with { Hint = loc[claude.Remind ? "ClaudeNoDataNotice" : "ClaudeWaitingNotice"] };
+        else if (claude.Remind && vm.Strip is not null)
+            vm = vm with { Hint = loc["ClaudeStaleHint"] };
+        if (claude.Remind && vm.HasHint)
+            vm = vm with { HintLink = loc["PollingLink"] };
+        return vm;
     }
 
     private static string NameOf(Loc loc, Provider provider) =>

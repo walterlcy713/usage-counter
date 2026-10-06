@@ -21,7 +21,7 @@ public sealed class SettingsStoreTests : IDisposable
         var s = new SettingsStore(SettingsPath).Load();
 
         Assert.False(File.Exists(SettingsPath));
-        Assert.Equal(1, s.SchemaVersion);
+        Assert.Equal(2, s.SchemaVersion);
         Assert.Equal(View.Card, s.View);
         Assert.Null(s.Placement.Monitor);
         Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
@@ -32,7 +32,10 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(Theme.System, s.Theme);
         Assert.Equal("system", s.Language);
         Assert.True(s.Providers.ClaudeCode.Visible);
-        Assert.True(s.Providers.ClaudeCode.Polling);
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Null(s.Providers.ClaudeCode.PollingConsentAt);
+        Assert.False(s.Hints.PollingIntroShown);
+        Assert.Null(s.Hints.LastPollingHintAt);
         Assert.True(s.Providers.Codex.Visible);
         Assert.Equal(1, s.Robot.Scale);
         Assert.Equal(15, s.Robot.BubbleIntervalMinutes);
@@ -186,10 +189,12 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Current_version_has_no_migration_and_no_backup()
     {
-        Assert.Equal(1, SettingsStore.CurrentSchemaVersion);
-        File.WriteAllText(SettingsPath, """{"schemaVersion": 1}""");
-        new SettingsStore(SettingsPath).Load();
+        Assert.Equal(2, SettingsStore.CurrentSchemaVersion);
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true, "pollingConsentAt": "2026-10-07T09:00:00+08:00"}}}""");
+        var s = new SettingsStore(SettingsPath).Load();
+        Assert.True(s.Providers.ClaudeCode.Polling);
         Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+        Assert.False(File.Exists(Path.Combine(_dir, "settings.v2.json")));
     }
 
     [Fact]
@@ -220,7 +225,7 @@ public sealed class SettingsStoreTests : IDisposable
         var s = new SettingsStore(SettingsPath).Load();
         Assert.Equal(90, s.Alerts.ThresholdPercent);
         Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
-        Assert.True(s.Providers.ClaudeCode.Polling);
+        Assert.False(s.Providers.ClaudeCode.Polling);
         Assert.True(s.Providers.Codex.Visible);
         Assert.Equal(1, s.Robot.Scale);
         Assert.True(s.Updates.AutoCheck);
@@ -320,5 +325,110 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(2, s.SchemaVersion);
         Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
         Assert.Contains("\"schemaVersion\": 1", File.ReadAllText(SettingsPath));
+    }
+
+    // ---------------- v1 -> v2 (decision 020) ----------------
+
+    [Fact]
+    public void V1_file_migrates_to_v2_with_polling_off_and_hints_and_a_backup()
+    {
+        const string v1 = """
+            {"schemaVersion": 1, "view": "strip",
+             "providers": {"claudeCode": {"visible": true, "polling": true, "pollingConsentAt": "2026-10-01T00:00:00+08:00", "keep": 1}}}
+            """;
+        File.WriteAllText(SettingsPath, v1);
+
+        var s = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(2, s.SchemaVersion);
+        Assert.Equal(View.Strip, s.View);
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Null(s.Providers.ClaudeCode.PollingConsentAt);
+        Assert.False(s.Hints.PollingIntroShown);
+        Assert.Null(s.Hints.LastPollingHintAt);
+        Assert.Equal(v1, File.ReadAllText(Path.Combine(_dir, "settings.v1.json")));
+        var saved = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
+        Assert.Equal(2, (int?)saved["schemaVersion"]);
+        Assert.False((bool)saved["providers"]!["claudeCode"]!["polling"]!);
+        Assert.Null(saved["providers"]!["claudeCode"]!["pollingConsentAt"]);
+        Assert.Equal(1, (int?)saved["providers"]!["claudeCode"]!["keep"]);
+        Assert.False((bool)saved["hints"]!["pollingIntroShown"]!);
+    }
+
+    [Fact]
+    public void V1_file_without_schema_version_or_providers_migrates()
+    {
+        File.WriteAllText(SettingsPath, """{"opacity": 70, "providers": null, "hints": {"pollingIntroShown": true}}""");
+
+        var s = new SettingsStore(SettingsPath).Load();
+
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.True(s.Hints.PollingIntroShown);
+        Assert.True(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+    }
+
+    [Fact]
+    public void TryRead_migrates_v1_in_memory_only()
+    {
+        const string v1 = """{"schemaVersion": 1, "providers": {"claudeCode": {"polling": true}}}""";
+        File.WriteAllText(SettingsPath, v1);
+
+        Assert.True(new SettingsStore(SettingsPath).TryRead(out var s, out _));
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Equal(v1, File.ReadAllText(SettingsPath));
+        Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+    }
+
+    [Fact]
+    public void Hand_edited_polling_without_consent_is_turned_off_saved_and_reported()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        var s = store.Load();
+
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Contains("polling needs consent; turned off", store.LastLoadWarnings);
+        Assert.False((bool)JsonNode.Parse(File.ReadAllText(SettingsPath))!["providers"]!["claudeCode"]!["polling"]!);
+    }
+
+    [Fact]
+    public void TryRead_turns_off_polling_without_consent_and_reports_it()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        Assert.True(store.TryRead(out var s, out _));
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Contains("polling needs consent; turned off", store.LastLoadWarnings);
+    }
+
+    [Fact]
+    public void Polling_with_consent_stays_on_without_warning()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true, "pollingConsentAt": "2026-10-07T09:00:00+08:00"}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        Assert.True(store.Load().Providers.ClaudeCode.Polling);
+        Assert.Empty(store.LastLoadWarnings);
+    }
+
+    [Fact]
+    public void V2_round_trips_consent_and_hints()
+    {
+        var at = new DateTimeOffset(2026, 10, 7, 9, 30, 0, TimeSpan.FromHours(8));
+        var store = new SettingsStore(SettingsPath);
+        store.Save(new AppSettings
+        {
+            Providers = new() { ClaudeCode = new() { Polling = true, PollingConsentAt = at } },
+            Hints = new() { PollingIntroShown = true, LastPollingHintAt = at },
+        });
+
+        var s = store.Load();
+
+        Assert.True(s.Providers.ClaudeCode.Polling);
+        Assert.Equal(at, s.Providers.ClaudeCode.PollingConsentAt);
+        Assert.True(s.Hints.PollingIntroShown);
+        Assert.Equal(at, s.Hints.LastPollingHintAt);
     }
 }

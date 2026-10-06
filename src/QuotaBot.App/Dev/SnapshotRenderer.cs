@@ -80,6 +80,62 @@ internal static class SnapshotRenderer
             }
         }
         count += RenderRobot(outputDir);
+        count += RenderClaudeReminders(outputDir);
+        return count;
+    }
+
+    /// <summary>
+    /// Decision 020: polling off with a 5-hour-old Claude Snapshot (Card and Strip), Claude Connected with no
+    /// Snapshot (Card), the consent dialog, and the Robot's reminder Bubble.
+    /// </summary>
+    private static int RenderClaudeReminders(string outputDir)
+    {
+        var codex = new Win[] { new("five_hour", 13, H(4, 10)), new("seven_day", 4, D(6)) };
+        var stale = Views(new Scenario("claude-stale", H(5), [new("five_hour", 22, -M(40)), new("seven_day", 23, D(2, 14))], M(12), codex));
+        var noData = Views(new Scenario("claude-no-data", TimeSpan.Zero, null, M(12), codex));
+        var reminding = new ClaudeExtras(Shown: true, Remind: true, NoticeKey: null);
+        var count = 0;
+        foreach (var lang in new[] { "en", "zh-Hant" })
+        {
+            var loc = new Loc();
+            loc.SetLanguage(lang);
+            foreach (var dark in new[] { true, false })
+            {
+                var theme = dark ? "dark" : "light";
+                var backdrop = dark ? DarkBackdrop : LightBackdrop;
+                foreach (var view in new[] { View.Card, View.Strip })
+                {
+                    var vm = new WidgetVm();
+                    vm.Set(ProviderVm.Build(loc, stale, Now, claude: reminding), view, dark, 85, loc["NotConnected"], 96);
+                    RenderPng(vm, backdrop, Path.Combine(outputDir, $"claude-stale-hint-{view.ToString().ToLowerInvariant()}-{theme}-{lang}.png"));
+                    count++;
+                }
+                var noDataVm = new WidgetVm();
+                noDataVm.Set(ProviderVm.Build(loc, noData, Now, claude: reminding), View.Card, dark, 85, loc["NotConnected"], 96);
+                RenderPng(noDataVm, backdrop, Path.Combine(outputDir, $"claude-no-data-card-{theme}-{lang}.png"));
+                count++;
+
+                // Polling on, first poll not back yet: "Waiting for Claude usage…", no link.
+                var waitingVm = new WidgetVm();
+                waitingVm.Set(ProviderVm.Build(loc, noData, Now, claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: null)),
+                    View.Card, dark, 85, loc["NotConnected"], 96);
+                RenderPng(waitingVm, backdrop, Path.Combine(outputDir, $"claude-no-data-polling-on-card-{theme}-{lang}.png"));
+                count++;
+            }
+
+            var dialog = new PollingConsentWindow(loc, dark: true, pollMinutes: 15).DetachContent();
+            RenderElement(new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = dialog },
+                Path.Combine(outputDir, $"consent-dialog-{lang}.png"));
+            count++;
+
+            var engine = new BubbleEngine(loc, () => Now, new Random(1));
+            var robot = new RobotView { RobotSize = Placement.RobotDip(1, 1.0) };
+            robot.SetFrame(RobotSprites.LoadDefault().Get(new RobotFrame("idle_chill", null, 0)));
+            robot.ShowBubble(engine.PollingHint(Now - H(5)).Text);
+            RenderElement(new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = robot },
+                Path.Combine(outputDir, $"robot-polling-hint-{lang}.png"));
+            count++;
+        }
         return count;
     }
 

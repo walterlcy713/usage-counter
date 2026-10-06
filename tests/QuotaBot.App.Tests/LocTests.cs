@@ -27,6 +27,9 @@ public sealed class LocTests
             "BubblePanic1", "BubblePanic2", "BubblePanicOther",
             "BubbleWeekly", "BubbleWeeklyPace",
             "UpdatesNotConfigured", "UpdateUpToDate", "UpdateReady", "UpdateNotInstalled", "UpdateFailed", "RestartToUpdate", "UpdateChecking", "UpdateDownloading", "LabelWindow",
+            "ClaudeStaleHint", "ClaudeNoDataNotice", "PollingLink", "BubblePollingHint", "PollingIntroBalloon",
+            "ClaudeCliSignedOutNotice", "ClaudeCliNotFoundNotice", "ClaudePollingAutoDisabled",
+            "ClaudeWaitingNotice", "ClaudePollingPausedNotice", "ConsentTitle", "ConsentBody1", "ConsentBody2", "ConsentTurnOn", "ConsentCancel",
         ];
         var en = Loc.Keys(CultureInfo.InvariantCulture);
         var zh = Loc.Keys(new CultureInfo("zh-Hant"));

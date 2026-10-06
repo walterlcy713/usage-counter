@@ -11,10 +11,10 @@ public enum Theme { System, Dark, Light }
 
 // Every level keeps unknown keys in Extra, so a downgrade doesn't wipe newer settings.
 
-/// <summary>The settings file, schema v1 (<c>docs/settings.md</c>).</summary>
+/// <summary>The settings file, schema v2 (<c>docs/settings.md</c>).</summary>
 public sealed record AppSettings
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = SettingsStore.CurrentSchemaVersion;
     public View View { get; set; } = View.Card;
     public PlacementSettings Placement { get; set; } = new();
     public bool AlwaysOnTop { get; set; } = true;
@@ -27,6 +27,7 @@ public sealed record AppSettings
     public RobotSettings Robot { get; set; } = new();
     public AlertSettings Alerts { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
+    public HintSettings Hints { get; set; } = new();
     public AdvancedSettings Advanced { get; set; } = new();
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
@@ -55,7 +56,10 @@ public sealed record ProvidersSettings
 public sealed record ClaudeCodeSettings
 {
     public bool Visible { get; set; } = true;
-    public bool Polling { get; set; } = true;
+    /// <summary>Opt-in (decision 020); turning it on goes through the consent dialog.</summary>
+    public bool Polling { get; set; }
+    /// <summary>When the user accepted the consent dialog; null = never, or cleared by an auto-disable.</summary>
+    public DateTimeOffset? PollingConsentAt { get; set; }
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
@@ -88,6 +92,17 @@ public sealed record AlertSettings
 public sealed record UpdateSettings
 {
     public bool AutoCheck { get; set; } = true;
+
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>One-time and rate-limited reminders about the Claude data source.</summary>
+public sealed record HintSettings
+{
+    /// <summary>The first-run tray balloon about where Claude numbers come from was shown.</summary>
+    public bool PollingIntroShown { get; set; }
+    /// <summary>The last Robot reminder Bubble (at most once per 24 h).</summary>
+    public DateTimeOffset? LastPollingHintAt { get; set; }
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

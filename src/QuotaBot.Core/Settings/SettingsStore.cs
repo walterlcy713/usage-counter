@@ -7,10 +7,26 @@ namespace QuotaBot.Core.Settings;
 /// <summary>Loads, migrates, normalizes and atomically saves the settings file.</summary>
 public sealed class SettingsStore
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
-    /// <summary>Step i migrates schema v(i+1) to v(i+2). Empty while the schema is v1.</summary>
-    public static readonly IReadOnlyList<Func<JsonObject, JsonObject>> Migrations = [];
+    /// <summary>Step i migrates schema v(i+1) to v(i+2).</summary>
+    public static readonly IReadOnlyList<Func<JsonObject, JsonObject>> Migrations = [MigrateV1ToV2];
+
+    /// <summary>
+    /// v1 turned Claude usage polling on without asking (decision 020): force it off, clear any consent,
+    /// and add the <c>hints</c> defaults. Unknown keys are kept.
+    /// </summary>
+    private static JsonObject MigrateV1ToV2(JsonObject root)
+    {
+        if (root["providers"] is JsonObject providers && providers["claudeCode"] is JsonObject claude)
+        {
+            claude["polling"] = false;
+            claude.Remove("pollingConsentAt");
+        }
+        if (root["hints"] is not JsonObject)
+            root["hints"] = new JsonObject { ["pollingIntroShown"] = false, ["lastPollingHintAt"] = null };
+        return root;
+    }
 
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -41,12 +57,16 @@ public sealed class SettingsStore
         _migrations = migrations;
     }
 
+    /// <summary>Values the last <see cref="Load"/> or <see cref="TryRead"/> had to correct, for a WARN log.</summary>
+    public IReadOnlyList<string> LastLoadWarnings { get; private set; } = [];
+
     /// <summary>Set when the last <see cref="Load"/> moved a broken file to <c>.bad</c>, with the reason.</summary>
     public string? LastLoadIssue { get; private set; }
 
     public AppSettings Load()
     {
         LastLoadIssue = null;
+        LastLoadWarnings = [];
         if (!File.Exists(_path))
             return new AppSettings();
 
@@ -73,6 +93,7 @@ public sealed class SettingsStore
     {
         settings = new AppSettings();
         error = null;
+        LastLoadWarnings = [];
         if (!File.Exists(_path))
             return true;
         try
@@ -101,16 +122,17 @@ public sealed class SettingsStore
         }
 
         var settings = root.Deserialize<AppSettings>(JsonOptions) ?? new AppSettings();
-        Normalize(settings);
+        LastLoadWarnings = Normalize(settings);
         return settings;
     }
 
     private AppSettings LoadFrom(string text)
     {
         var settings = Parse(text, out var migrated, out var version);
-        if (migrated)
+        if (migrated || LastLoadWarnings.Count > 0)
         {
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(_path) ?? ".", $"settings.v{version}.json"), text);
+            if (migrated)
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(_path) ?? ".", $"settings.v{version}.json"), text);
             Save(settings);
         }
         return settings;
@@ -126,9 +148,13 @@ public sealed class SettingsStore
         File.Move(tmp, _path, overwrite: true);
     }
 
+    public const string PollingNeedsConsent = "polling needs consent; turned off";
+
     /// <summary>Fills null sections with defaults and snaps values into their allowed sets.</summary>
-    public static void Normalize(AppSettings s)
+    /// <returns>Corrections worth a WARN (a hand-edited <c>polling: true</c> without consent).</returns>
+    public static IReadOnlyList<string> Normalize(AppSettings s)
     {
+        var warnings = new List<string>();
         // Hand-edited files may hold "section": null; JSON null bypasses the property initializers.
         s.Placement ??= new();
         s.Providers ??= new();
@@ -137,6 +163,7 @@ public sealed class SettingsStore
         s.Robot ??= new();
         s.Alerts ??= new();
         s.Updates ??= new();
+        s.Hints ??= new();
         s.Advanced ??= new();
         if (!Languages.Contains(s.Language))
             s.Language = "system";
@@ -152,5 +179,12 @@ public sealed class SettingsStore
             s.Robot.BubbleIntervalMinutes = 15;
         if (s.Advanced.ClaudePollMinutes < MinClaudePollMinutes)
             s.Advanced.ClaudePollMinutes = MinClaudePollMinutes;
+        // Polling only ever runs after the consent dialog (decision 020).
+        if (s.Providers.ClaudeCode.Polling && s.Providers.ClaudeCode.PollingConsentAt is null)
+        {
+            s.Providers.ClaudeCode.Polling = false;
+            warnings.Add(PollingNeedsConsent);
+        }
+        return warnings;
     }
 }

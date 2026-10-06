@@ -6,20 +6,12 @@ namespace QuotaBot.App.Services;
 /// <summary>Is Claude Code Connected (spec §3.2)?</summary>
 public static class ClaudeConnection
 {
-    /// <param name="lastOutcome">The last <c>/usage</c> outcome; pass SentToModel for the rest of the session once seen.</param>
-    public static (bool Connected, string? Reason) Decide(bool cliFound, string? accountUuid, bool pollingOn, UsageCommandOutcome? lastOutcome)
-    {
-        if (lastOutcome == UsageCommandOutcome.SentToModel)
-            return (false, "disabled after unexpected model call");
-        if (!pollingOn)
-            return (false, "Claude usage polling is off");
-        if (!cliFound || lastOutcome == UsageCommandOutcome.CliNotFound)
-            return (false, "claude CLI not found");
-        if (accountUuid is null)
-            return (false, "not logged in");
-        // A LoggedOut outcome with the account still present stays Connected, so the Card can show the notice.
-        return (true, null);
-    }
+    /// <summary>
+    /// Connected iff the global state file has an OAuth account (decision 020). Polling, the CLI and the
+    /// last <c>/usage</c> outcome no longer matter: the cache source works without them.
+    /// </summary>
+    public static (bool Connected, string? Reason) Decide(string? accountUuid) =>
+        accountUuid is null ? (false, "not logged in") : (true, null);
 }
 
 /// <summary>
@@ -69,11 +61,18 @@ internal sealed class ClaudePollLoop(
                 var stopwatch = Stopwatch.StartNew();
                 _lastPoll = clock();
                 var report = await poll(ct);
-                var account = (await Task.Run(readCache, ct)).AccountUuid;
-                stopwatch.Stop();
-                ct.ThrowIfCancellationRequested();
-
                 var outcome = report.Command?.Outcome;
+                // A sign-out during the poll must reach the hub even after a cancel (B1), so the account
+                // read can neither throw nor be cancelled.
+                var account = await Task.Run(() => TryReadAccount(readCache));
+                stopwatch.Stop();
+                if (ct.IsCancellationRequested)
+                {
+                    if (outcome == UsageCommandOutcome.SignedOutDuringPoll)
+                        Polled?.Invoke(report, account, stopwatch.Elapsed);
+                    return;
+                }
+
                 var wasLoggedOut = LoggedOut;
                 if (outcome == UsageCommandOutcome.LoggedOut)
                 {
@@ -89,7 +88,8 @@ internal sealed class ClaudePollLoop(
                 Polled?.Invoke(report, account, stopwatch.Elapsed);
                 if (wasLoggedOut && !LoggedOut)
                     Resumed?.Invoke();
-                if (outcome == UsageCommandOutcome.SentToModel)
+                // SentToModel and SignedOutDuringPoll end polling; CliNotFound pauses it until settings change.
+                if (outcome is UsageCommandOutcome.SentToModel or UsageCommandOutcome.SignedOutDuringPoll or UsageCommandOutcome.CliNotFound)
                     return;
 
                 if (LoggedOut && await WaitForLoginAsync(ct))
@@ -100,6 +100,21 @@ internal sealed class ClaudePollLoop(
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private static string? TryReadAccount(Func<ClaudeUsageCacheState> readCache) => TryRead(readCache)?.AccountUuid;
+
+    private static ClaudeUsageCacheState? TryRead(Func<ClaudeUsageCacheState> readCache)
+    {
+        try
+        {
+            return readCache();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidOperationException or ArgumentException)
+        {
+            return null;
         }
     }
 
@@ -128,9 +143,10 @@ internal sealed class ClaudePollLoop(
     private async Task<bool> TryResumeFromCacheAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
-        var cache = await Task.Run(readCache, ct);
+        // An unreadable (half-written) state file is not a resume; wait for the next change.
+        var cache = await Task.Run(() => TryRead(readCache), ct);
         ct.ThrowIfCancellationRequested();
-        if (cache.AccountUuid is null || cache.Cached is null || cache.Cached.ObservedAt <= _loggedOutAt)
+        if (cache is null || cache.AccountUuid is null || cache.Cached is null || cache.Cached.ObservedAt <= _loggedOutAt)
             return false;
 
         LoggedOut = false;

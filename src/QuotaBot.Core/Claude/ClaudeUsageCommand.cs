@@ -17,6 +17,11 @@ public enum UsageCommandOutcome
     CliNotFound,
     Timeout,
     Failed,
+    /// <summary>
+    /// <c>claude auth status</c> said signed in before the spawn and signed out after it (decision 020):
+    /// the run signed the CLI out, so polling turns itself off.
+    /// </summary>
+    SignedOutDuringPoll,
 }
 
 public sealed record UsageCommandResult(
@@ -55,14 +60,16 @@ public sealed class ClaudeUsageCommand(string workingDirectory, TimeSpan timeout
             startInfo.ArgumentList.Add(arg);
         BuildEnvironment(startInfo.Environment, configDirOverride);
 
+        cancellationToken.ThrowIfCancellationRequested();
         var stopwatch = Stopwatch.StartNew();
         using var process = Process.Start(startInfo)!;
+        // Once started, the CLI is never killed on cancel: killing it mid-refresh may corrupt its
+        // credentials. It finishes, or is killed only when its own timeout runs out.
         process.StandardInput.Close();
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
 
-        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(timeout);
+        using var timeoutSource = new CancellationTokenSource(timeout);
         try
         {
             await process.WaitForExitAsync(timeoutSource.Token);

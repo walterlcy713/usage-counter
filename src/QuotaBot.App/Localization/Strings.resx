@@ -88,4 +88,19 @@
   <data name="LabelWindow" xml:space="preserve"><value>window</value></data>
   <data name="UpdateChecking" xml:space="preserve"><value>Already checking for updates…</value></data>
   <data name="UpdateDownloading" xml:space="preserve"><value>Downloading the update…</value></data>
+  <data name="ClaudeStaleHint" xml:space="preserve"><value>Numbers may be out of date. Turn on Claude usage polling, or run /usage in Claude Code.</value></data>
+  <data name="ClaudeNoDataNotice" xml:space="preserve"><value>No Claude usage yet. Turn on Claude usage polling, or run /usage in Claude Code.</value></data>
+  <data name="PollingLink" xml:space="preserve"><value>Turn on polling…</value></data>
+  <data name="BubblePollingHint" xml:space="preserve"><value>My Claude numbers are {0} old — turn on usage polling in the tray?</value></data>
+  <data name="PollingIntroBalloon" xml:space="preserve"><value>QuotaBot shows Claude numbers from Claude Code's cache, which only updates when Claude Code checks usage. For live numbers, turn on Claude usage polling in the tray.</value></data>
+  <data name="ClaudeCliSignedOutNotice" xml:space="preserve"><value>Claude Code CLI isn't signed in — run claude, then /login. (Desktop sign-in is separate.)</value></data>
+  <data name="ClaudeCliNotFoundNotice" xml:space="preserve"><value>Claude Code CLI not found — polling is paused.</value></data>
+  <data name="ClaudePollingAutoDisabled" xml:space="preserve"><value>Claude usage polling was turned off: the Claude Code CLI got signed out while QuotaBot checked usage. Sign in again with /login — the Desktop app isn't affected.</value></data>
+  <data name="ConsentTitle" xml:space="preserve"><value>Turn on Claude usage polling?</value></data>
+  <data name="ConsentBody1" xml:space="preserve"><value>QuotaBot will run your Claude Code CLI (claude -p "/usage") at most every {0} minutes to refresh your plan usage. It uses Claude Code's own sign-in and network settings — QuotaBot never sees your credentials.</value></data>
+  <data name="ConsentBody2" xml:space="preserve"><value>Known risk: a Claude Code bug (#95822) can occasionally sign the CLI out during this check. If that happens, QuotaBot turns polling off and tells you; sign in again with /login. Claude Desktop and VS Code sign-ins are not affected.</value></data>
+  <data name="ConsentTurnOn" xml:space="preserve"><value>Turn on</value></data>
+  <data name="ConsentCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ClaudeWaitingNotice" xml:space="preserve"><value>Waiting for Claude usage…</value></data>
+  <data name="ClaudePollingPausedNotice" xml:space="preserve"><value>Claude usage polling is paused: QuotaBot couldn't confirm the Claude Code CLI sign-in after an interrupted check. It will try again next start.</value></data>
 </root>

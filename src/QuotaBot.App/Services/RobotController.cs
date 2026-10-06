@@ -25,6 +25,8 @@ public sealed class RobotController : IDisposable
     private readonly Func<IReadOnlyCollection<Provider>> _shown;
     private readonly Func<DateTimeOffset> _clock;
     private readonly bool _verbose;
+    /// <summary>The Claude polling reminder Bubble when due (and then marked taken); null otherwise.</summary>
+    private readonly Func<Bubble?> _reminder;
     private readonly DispatcherTimer _timer;
     private DateTimeOffset? _bubbleUntil;
     private DateTimeOffset _nextStatusLog;
@@ -33,8 +35,10 @@ public sealed class RobotController : IDisposable
     /// <param name="shown">The shown Providers (Connected and visible): the one set Mood, Bubbles and one-shots use.</param>
     /// <param name="verbose">Log the animator status every 5 s at INFO (smoke runs); otherwise at DEBUG.</param>
     public RobotController(RobotView view, RobotSprites sprites, BubbleEngine bubbles, Func<Mood> mood,
-        Func<IReadOnlyList<ProviderView>> views, Func<IReadOnlyCollection<Provider>> shown, Func<DateTimeOffset> clock, bool verbose)
+        Func<IReadOnlyList<ProviderView>> views, Func<IReadOnlyCollection<Provider>> shown, Func<DateTimeOffset> clock, bool verbose,
+        Func<Bubble?>? reminder = null)
     {
+        _reminder = reminder ?? (() => null);
         _view = view;
         _sprites = sprites;
         _animator = new RobotAnimator(sprites.Manifest);
@@ -107,7 +111,10 @@ public sealed class RobotController : IDisposable
         var now = _clock();
         if (_bubbleUntil is { } until && now >= until)
             HideBubble();
-        if (_bubbles.IdleIfDue(_mood(), _views(), _bubbleUntil) is { } idle)
+        // The polling reminder ranks below events: it only speaks when no other Bubble is showing.
+        if (_bubbleUntil is null && _reminder() is { } reminder)
+            ShowBubble(reminder);
+        else if (_bubbles.IdleIfDue(_mood(), _views(), _bubbleUntil) is { } idle)
             ShowBubble(idle);
 
         var frame = _animator.Tick();
