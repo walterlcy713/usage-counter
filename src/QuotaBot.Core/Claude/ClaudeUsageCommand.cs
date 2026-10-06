@@ -17,6 +17,11 @@ public enum UsageCommandOutcome
     CliNotFound,
     Timeout,
     Failed,
+    /// <summary>
+    /// <c>claude auth status</c> said signed in before the spawn and signed out after it (decision 020):
+    /// the run signed the CLI out, so polling turns itself off.
+    /// </summary>
+    SignedOutDuringPoll,
 }
 
 public sealed record UsageCommandResult(
