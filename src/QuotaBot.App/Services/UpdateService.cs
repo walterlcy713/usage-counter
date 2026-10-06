@@ -88,6 +88,12 @@ public sealed class UpdateService : IDisposable
     /// <summary>Runs before <c>ApplyUpdatesAndRestart</c>: the App's shutdown disposals (tray icon, timers, services).</summary>
     public Action? BeforeRestart { get; init; }
 
+    /// <summary>
+    /// Runs when applying the update failed after <see cref="BeforeRestart"/> already shut the App down, so the
+    /// App can exit instead of lingering invisibly. Velopack keeps the download for the next start.
+    /// </summary>
+    public Action<Exception>? AfterRestartFailed { get; init; }
+
     /// <summary>The resx key for the "Check for updates" balloon after a manual check ended in <paramref name="state"/>.</summary>
     public static string BalloonKey(UpdateState state) => state switch
     {
@@ -193,6 +199,14 @@ public sealed class UpdateService : IDisposable
         {
             Log.Warn($"update apply failed: {e.GetType().Name}: {e.Message}");
             Set(UpdateState.Failed);
+            try
+            {
+                AfterRestartFailed?.Invoke(e);
+            }
+            catch (Exception hookError)
+            {
+                Log.Warn($"update restart-failed handler failed: {hookError.Message}");
+            }
         }
     }
 

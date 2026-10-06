@@ -152,8 +152,13 @@ public partial class App : Application
             () => _settings.Current.Updates.AutoCheck, (span, ct) => Task.Delay(span, ct))
         {
             BeforeRestart = () => DisposeServices("restart to update"),
+            AfterRestartFailed = OnRestartToUpdateFailed,
         };
-        _updates.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.Rebuild());
+        _updates.StateChanged += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_shuttingDown)
+                _tray?.Rebuild();
+        });
         _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey), _updates,
             () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"));
         Log.Info("tray created");
@@ -323,6 +328,21 @@ public partial class App : Application
             return;
         DisposeServices(reason);
         Shutdown(0);
+    }
+
+    /// <summary>
+    /// "Restart to update" already disposed the tray and widget, then applying failed: exit with code 1 and free the
+    /// single-instance mutex so the user can simply relaunch.
+    /// </summary>
+    private void OnRestartToUpdateFailed(Exception error)
+    {
+        var message = $"restart to update failed; exiting: {error}";
+        if (Log.IsInitialized)
+            Log.Error(message);
+        else
+            StartupGuard.WriteFallback(StartupGuard.FallbackLogPath, error);
+        ReleaseMutex();
+        Shutdown(1);
     }
 
     /// <summary>Stops timers and services and removes the tray icon; used by Exit, smoke and "Restart to update".</summary>
