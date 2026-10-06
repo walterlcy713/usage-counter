@@ -31,6 +31,11 @@ Contract: `.plan/quotabot-v1-r3-robot-ship.md`. Driver: `/forge` (in-process). D
   - snapshots: 94; the `robot-hover-summary-en` worst-case 3+1-line hover Bubble is fully visible;
   - robot smoke: 0 UNHANDLED, and the first idle Bubble came 6 s after the event Bubble;
   - `pack.ps1 -Version 0.1.0` from a clean `releases/`: Setup.exe 78.7 MB. vpk refuses to re-pack a version that already exists in `releases/`, which is expected; CI starts from the downloaded history.
+- 2026-10-06: review pass 2 found all 8 pass-1 blockers fixed and 2 new ones:
+  - N-B1: a failed restart-to-update leaves a zombie. Looped back to app-r3.
+  - N-B2: `bubble-copy.md` named the stale Provider set. Fixed by the tech-lead.
+  - Non-blocker: `release.yml` `gh` failures were masked. Looped back to ship.
+  The pass-2 attempt was first cut off by a session rate limit and then retried.
 
 ## State
 
