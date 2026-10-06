@@ -63,6 +63,48 @@ public static class ClaudePollingSafety
         return !cancelled;
     }
 
+    /// <summary>
+    /// Startup: a <c>claude-spawn-inflight</c> marker means the App exited between a spawn and its post-check.
+    /// Redo the post-check once (<c>claude auth status</c> is local): signed out is handled like a sign-out during
+    /// the poll; signed in clears the marker; unknown keeps it and blocks polling for this session.
+    /// </summary>
+    /// <returns>False when polling must not run this session.</returns>
+    public static async Task<bool> CheckInflightMarkerAsync(string markerPath, Func<CancellationToken, Task<AuthState>> checkAuth,
+        Action<Action<AppSettings>> update, IToastSink toast, Loc loc, Action<string> logError, Action<string> logWarn)
+    {
+        if (!ClaudeSpawnMarker.Exists(markerPath))
+            return true;
+
+        AuthState auth;
+        try
+        {
+            auth = await checkAuth(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            auth = AuthState.Unknown;
+        }
+
+        switch (auth)
+        {
+            case AuthState.SignedOut:
+                var report = new PollReport(PollDecision.RanCommand, null,
+                    new UsageCommandResult(UsageCommandOutcome.SignedOutDuringPoll, null, TimeSpan.Zero, [],
+                        "found claude-spawn-inflight at startup: the last /usage spawn had no post-check"),
+                    null, null, AuthState.SignedOut);
+                HandleSafety(report, cancelled: false, update, toast, loc, logError);
+                ClaudeSpawnMarker.Delete(markerPath);
+                return true;
+            case AuthState.SignedIn:
+                ClaudeSpawnMarker.Delete(markerPath);
+                return true;
+            default:
+                logWarn("claude-spawn-inflight found at startup but claude auth status gave no answer; " +
+                    "marker kept and Claude usage polling not started this session");
+                return false;
+        }
+    }
+
     /// <summary>The Card notice a poll leaves behind, or null when the poll clears any notice.</summary>
     public static string? NoticeKeyFor(PollDecision decision, UsageCommandOutcome? outcome) => (decision, outcome) switch
     {

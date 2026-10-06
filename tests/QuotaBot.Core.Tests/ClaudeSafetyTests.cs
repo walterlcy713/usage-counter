@@ -215,6 +215,124 @@ public sealed class ClaudeSafetyTests : IDisposable
         Assert.Equal(0, spawns);
     }
 
+    // ---------------- loop-back 2 ----------------
+
+    [Fact]
+    public async Task Spawns_never_overlap_and_a_waiting_poll_uses_the_refreshed_cache()
+    {
+        WriteState(Now.AddHours(-5));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstSpawns = 0;
+        var secondSpawns = 0;
+        var ok = new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null);
+        var first = new ClaudeUsagePoller(StateFile,
+            async _ => { firstSpawns++; started.SetResult(); await release.Task; return ok; },
+            _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
+        var second = new ClaudeUsagePoller(StateFile,
+            _ => { secondSpawns++; return Task.FromResult(ok); },
+            _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
+
+        var firstPoll = first.PollAsync(Now, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var secondPoll = second.PollAsync(Now, CancellationToken.None);
+        await Task.Delay(100);
+        Assert.False(secondPoll.IsCompleted);
+        Assert.Equal(0, secondSpawns);
+
+        WriteState(Now.AddSeconds(-1)); // the first spawn refreshed Claude Code's cache
+        release.SetResult();
+        await firstPoll.WaitAsync(TimeSpan.FromSeconds(5));
+        var report = await secondPoll.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(PollDecision.UsedCache, report.Decision);
+        Assert.Equal((1, 0), (firstSpawns, secondSpawns));
+    }
+
+    [Fact]
+    public async Task A_cancelled_gate_waiter_does_not_spawn()
+    {
+        WriteState(Now.AddHours(-5));
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ok = new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null);
+        var first = new ClaudeUsagePoller(StateFile,
+            async _ => { started.SetResult(); await release.Task; return ok; },
+            _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
+        var secondSpawns = 0;
+        var second = new ClaudeUsagePoller(StateFile,
+            _ => { secondSpawns++; return Task.FromResult(ok); },
+            _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true);
+
+        var firstPoll = first.PollAsync(Now, CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource();
+        var secondPoll = second.PollAsync(Now, cts.Token);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondPoll);
+        release.SetResult();
+        await firstPoll;
+        Assert.Equal(0, secondSpawns);
+    }
+
+    [Theory]
+    [InlineData("99999999999999999")]
+    [InlineData("-99999999999999999")]
+    public void Out_of_range_fetched_at_gives_no_snapshot_and_keeps_the_account(string ms)
+    {
+        File.WriteAllText(StateFile, "{\"oauthAccount\": {\"accountUuid\": \"u1\"}, \"cachedUsageUtilization\": {\"accountUuid\": \"u1\", \"fetchedAtMs\": "
+            + ms + ", \"utilization\": {\"five_hour\": {\"utilization\": 7}}}}");
+
+        var state = ClaudeUsageCache.TryRead(StateFile);
+
+        Assert.Equal("u1", state!.AccountUuid);
+        Assert.Null(state.Cached);
+    }
+
+    [Fact]
+    public async Task Unreadable_state_at_the_start_skips_the_interval()
+    {
+        File.WriteAllText(StateFile, """{"oauthAccount": {"accountUu""");
+        var fakes = new Fakes();
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(PollDecision.StateUnreadable, report.Decision);
+        Assert.Equal((0, 0), (fakes.Spawns, fakes.AuthChecks));
+    }
+
+    [Fact]
+    public async Task Inflight_marker_is_written_before_the_spawn_and_removed_after_a_safe_post_check()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, "claude-spawn-inflight");
+        var seenDuringSpawn = false;
+        var poller = new ClaudeUsagePoller(StateFile,
+            _ => { seenDuringSpawn = File.Exists(marker); return Task.FromResult(new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null)); },
+            _ => Task.FromResult(AuthState.SignedIn), TimeSpan.FromMinutes(15), () => true, marker);
+
+        await poller.PollAsync(Now, CancellationToken.None);
+
+        Assert.True(seenDuringSpawn);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public async Task Inflight_marker_is_kept_for_the_handler_after_a_sign_out()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, "claude-spawn-inflight");
+        var auth = new Queue<AuthState>([AuthState.SignedIn, AuthState.SignedOut]);
+        var poller = new ClaudeUsagePoller(StateFile,
+            _ => Task.FromResult(new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null)),
+            _ => Task.FromResult(auth.Dequeue()), TimeSpan.FromMinutes(15), () => true, marker);
+
+        var report = await poller.PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
+        Assert.True(File.Exists(marker));
+    }
+
     // ---------------- cache-only read ----------------
 
     [Fact]

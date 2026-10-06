@@ -103,13 +103,16 @@ internal sealed class ClaudePollLoop(
         }
     }
 
-    private static string? TryReadAccount(Func<ClaudeUsageCacheState> readCache)
+    private static string? TryReadAccount(Func<ClaudeUsageCacheState> readCache) => TryRead(readCache)?.AccountUuid;
+
+    private static ClaudeUsageCacheState? TryRead(Func<ClaudeUsageCacheState> readCache)
     {
         try
         {
-            return readCache().AccountUuid;
+            return readCache();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidOperationException or ArgumentException)
         {
             return null;
         }
@@ -140,9 +143,10 @@ internal sealed class ClaudePollLoop(
     private async Task<bool> TryResumeFromCacheAsync(CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
-        var cache = await Task.Run(readCache, ct);
+        // An unreadable (half-written) state file is not a resume; wait for the next change.
+        var cache = await Task.Run(() => TryRead(readCache), ct);
         ct.ThrowIfCancellationRequested();
-        if (cache.AccountUuid is null || cache.Cached is null || cache.Cached.ObservedAt <= _loggedOutAt)
+        if (cache is null || cache.AccountUuid is null || cache.Cached is null || cache.Cached.ObservedAt <= _loggedOutAt)
             return false;
 
         LoggedOut = false;

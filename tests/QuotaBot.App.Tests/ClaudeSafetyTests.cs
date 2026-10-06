@@ -199,6 +199,103 @@ public sealed class ClaudeSafetyTests
         Assert.Contains("每 30 分鐘", PollingConsent.Body1(MakeLoc("zh-Hant"), 30));
     }
 
+    // ---------------- in-flight marker at startup (loop-back 2) ----------------
+
+    private sealed class MarkerDir : IDisposable
+    {
+        public readonly string Dir = Path.Combine(Path.GetTempPath(), "quotabot-tests", Guid.NewGuid().ToString("N"));
+        public string Marker => Path.Combine(Dir, ClaudeSpawnMarker.FileName);
+        public MarkerDir() { Directory.CreateDirectory(Dir); File.WriteAllText(Marker, "2026-10-07T12:00:00+08:00"); }
+        public void Dispose() { try { Directory.Delete(Dir, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public async Task Marker_with_signed_out_cli_auto_disables_and_is_removed()
+    {
+        using var dir = new MarkerDir();
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        store.Settings.Providers.ClaudeCode.PollingConsentAt = Now;
+        var toast = new FakeToast();
+        var errors = new List<string>();
+
+        var allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(dir.Marker, _ => Task.FromResult(AuthState.SignedOut),
+            store.Update, toast, En, errors.Add, _ => { });
+
+        Assert.True(allowed);
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Null(store.Settings.Providers.ClaudeCode.PollingConsentAt);
+        Assert.Single(toast.Shown);
+        Assert.NotEmpty(errors);
+        Assert.False(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public async Task Marker_with_signed_in_cli_is_removed_quietly()
+    {
+        using var dir = new MarkerDir();
+        var store = new Store();
+        var toast = new FakeToast();
+
+        var allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(dir.Marker, _ => Task.FromResult(AuthState.SignedIn),
+            store.Update, toast, En, _ => { }, _ => { });
+
+        Assert.True(allowed);
+        Assert.Equal(0, store.Updates);
+        Assert.Empty(toast.Shown);
+        Assert.False(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public async Task Marker_with_unknown_auth_is_kept_and_blocks_polling()
+    {
+        using var dir = new MarkerDir();
+        var store = new Store();
+        var warnings = new List<string>();
+
+        var allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(dir.Marker, _ => Task.FromResult(AuthState.Unknown),
+            store.Update, new FakeToast(), En, _ => { }, warnings.Add);
+
+        Assert.False(allowed);
+        Assert.Single(warnings);
+        Assert.True(File.Exists(dir.Marker));
+    }
+
+    [Fact]
+    public async Task No_marker_means_no_check()
+    {
+        var checks = 0;
+        var allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            _ => { checks++; return Task.FromResult(AuthState.SignedOut); }, new Store().Update, new FakeToast(), En, _ => { }, _ => { });
+        Assert.True(allowed);
+        Assert.Equal(0, checks);
+    }
+
+    [Fact]
+    public async Task Unreadable_state_during_a_logout_pause_does_not_end_the_loop()
+    {
+        var outcomes = new Queue<UsageCommandOutcome>([UsageCommandOutcome.LoggedOut, UsageCommandOutcome.Ok]);
+        var polls = 0;
+        using var cts = new CancellationTokenSource();
+        var loop = new ClaudePollLoop(_ => { Interlocked.Increment(ref polls); return Task.FromResult(Ran(outcomes.Dequeue())); },
+            () => throw new System.Text.Json.JsonException("half-written"),
+            async ct => { await Task.Delay(Timeout.Infinite, ct); return true; },
+            () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+
+        var run = loop.RunAsync(cts.Token);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!loop.LoggedOut && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
+        loop.StateFileChanged();
+        while (Volatile.Read(ref polls) < 2 && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, polls);
+        Assert.True(run.IsCompletedSuccessfully);
+    }
+
     // ---------------- account switch (non-blocker 6) ----------------
 
     private static ClaudeUsageCacheState State(string? account, DateTimeOffset? observed) =>

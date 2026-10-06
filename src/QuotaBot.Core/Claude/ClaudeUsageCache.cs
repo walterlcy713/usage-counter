@@ -21,13 +21,16 @@ public static class ClaudeUsageCache
     /// The cache-only source (decision 020): the cached Usage at any age, no age filter. Null when the file
     /// is unreadable right now (locked, or half-written by Claude Code); the caller tries again later.
     /// </summary>
+    private static readonly long MinUnixMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+    private static readonly long MaxUnixMs = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+
     public static ClaudeUsageCacheState? TryRead(string stateFile)
     {
         try
         {
             return Read(stateFile);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException)
         {
             return null;
         }
@@ -59,6 +62,8 @@ public static class ClaudeUsageCache
         if (!cache.TryGetProperty("accountUuid", out var cachedFor) || cachedFor.GetString() != accountUuid)
             return null;
         if (!cache.TryGetProperty("fetchedAtMs", out var fetchedAtMs) || !fetchedAtMs.TryGetInt64(out var ms))
+            return null;
+        if (ms < MinUnixMs || ms > MaxUnixMs)
             return null;
         if (!cache.TryGetProperty("utilization", out var utilization) || utilization.ValueKind != JsonValueKind.Object)
             return null;
