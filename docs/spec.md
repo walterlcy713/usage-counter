@@ -15,7 +15,7 @@ Companion documents, which are part of this spec:
 
 **In v1**
 - Windows 10 1903+ and Windows 11, x64. The app is .NET 10 WPF, distributable to anyone, and installed per-user with Velopack.
-- Two Providers: **Codex**, read from local rollout files, and **Claude Code**, through Claude usage polling.
+- Two Providers: **Codex**, read from local rollout files; and **Claude Code**, read from Claude Code's own cache, with opt-in Claude usage polling (§3.2).
 - Three Views: Strip, Card and Robot. Tray-controlled. UI in English and 繁中 (書面語).
 - Alerts (toast plus Robot animation), auto-update from GitHub Releases, Start with Windows.
 - Unsigned installer, with a README section on SmartScreen and Smart App Control. Public repo, MIT.
@@ -32,7 +32,7 @@ Companion documents, which are part of this spec:
 **Privacy**
 - No telemetry and no crash reporting.
 - The only network traffic QuotaBot itself makes is the update check.
-- Claude usage polling runs the user's own `claude` CLI, which talks to Anthropic as it normally does.
+- Claude usage polling is off by default. When the user turns it on, it runs the user's own `claude` CLI, which talks to Anthropic as it normally does, with Claude Code's own sign-in and proxy settings.
 
 ---
 
@@ -93,25 +93,32 @@ Source: "What are the semantics of Codex's rate_limits?"
 - **Dips**: concurrent sessions can report Usage 1 point lower. Within the same Window (same `resets_at` ±60 s), display the maximum seen.
 - **Observed time** is the event's line `timestamp`.
 
-### 3.2 Claude source: Claude usage polling (exists in `src/QuotaBot.Core/Claude`)
+### 3.2 Claude source: cache by default, opt-in Claude usage polling
 
-Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the statusLine hook at all?", "Does /usage polling log the user out?"
+Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the statusLine hook at all?", "Does /usage polling log the user out?" and **"How should QuotaBot get Claude Usage after polling signed out the CLI?"** (which supersedes the earlier "on by default").
 
-- **On by default**. The tray toggle includes a one-line note saying that this asks Claude Code for its usage, which uses Claude Code's own login.
-- Claude Code is **Connected** when all of these hold:
-  - the CLI is found by `ClaudePaths.FindCli`;
-  - the global state file (`.claude.json`) has `oauthAccount`;
-  - polling is on.
-- **Each poll** runs every `settings.advanced.claudePollMinutes` (default 15, minimum 5) through `ClaudeUsagePoller`:
-  1. Read `cachedUsageUtilization` from `.claude.json`. Use it when `fetchedAtMs` is within the poll interval and its `accountUuid` matches the logged-in account.
-  2. Otherwise run `claude -p "/usage" --output-format json --no-session-persistence` in `claude-probe-cwd`, with a 20 s timeout and the host-session variables stripped (`ClaudeChildEnvironment`).
-  3. Re-read the cache. A refreshed cache is the Snapshot. The `/usage` text is only a fallback: in the soak test it was header-only on every run.
-- **Outcomes**:
-  - `LoggedOut` gives a Bubble and a Card notice, and pauses polling until `.claude.json` changes.
-  - `SentToModel` must never happen silently. Log it as an error and disable polling for the session.
-  - `CliNotFound` means Claude Code is not Connected.
+- **Connected**: Claude Code is Connected when the global state file (`.claude.json`, honouring `claudeConfigDir` and `CLAUDE_CONFIG_DIR`) has `oauthAccount`. The CLI does not need to be present.
+- **Default source (B)**: read `cachedUsageUtilization` from `.claude.json` and use it at any age, as long as its `accountUuid` matches. Re-read the file when it changes (watcher, debounced 2 s) and every 5 minutes as a fallback, always off the UI thread. No process is ever spawned.
+- **Claude usage polling (A)**: opt-in and **off by default**.
+  - **Turning it on**: from the tray or a reminder, it first shows a **consent dialog** (copy in `docs/bubble-copy.md` §4). Only "Turn on" enables it and records `providers.claudeCode.pollingConsentAt`.
+  - **Each poll** runs every `settings.advanced.claudePollMinutes` (default 15, minimum 5) through `ClaudeUsagePoller`:
+    1. Read the cache. If `fetchedAtMs` is within the interval, use it.
+    2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, don't spawn. Show the "CLI isn't signed in" notice and check again next interval.
+    3. Run `claude -p "/usage" --output-format json --no-session-persistence` in `claude-probe-cwd`, with a 20 s timeout and the host-session variables stripped. The CLI applies its own proxy settings from `~/.claude/settings.json`.
+    4. Re-read the cache. A refreshed cache is the Snapshot. The `/usage` text is only a fallback.
+    5. **Post-check (c)**: run `claude auth status` again. If it went from signed in to signed out:
+       - turn polling **off** and clear the consent;
+       - log ERROR;
+       - show a toast and a Card notice, with the copy in bubble-copy §4.
+    6. The logout-pause, min-gap and SentToModel rules from r2 still apply while polling is on.
+  - **CLI not found while polling is on**: show a notice and pause polling. The cache source (B) keeps working.
+- **Reminders** (only while polling is off, and the Claude Snapshot is older than **60 min** or missing):
+  - **Card**: a hint line under the Claude header that offers both routes, "turn on Claude usage polling" (clickable, opens the consent dialog) or "run /usage in Claude Code".
+  - **Strip**: a ⏳ marker on the Claude pill, with the hint as a tooltip.
+  - **Robot**: a hint Bubble, at most once every 24 h (persisted in `hints.lastPollingHintAt`).
+  - **First run**: a one-time tray balloon explaining where Claude numbers come from (persisted in `hints.pollingIntroShown`).
 - **Windows shown**: `five_hour`, `seven_day`, `seven_day_sonnet` and `seven_day_opus` when present. The last two are per-model and appear in Card only.
-- **Logging**: every poll logs its decision, outcome, duration and `loggedIn`, so a logout can be found later. #95822 is still open upstream.
+- **Logging**: every cache read and every poll logs its decision, outcome, duration and `loggedIn`, plus each auth pre-check and post-check result.
 
 ### 3.3 Tracking rules (exists in `src/QuotaBot.Core/Tracking`)
 
@@ -201,7 +208,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 1. Show / Hide
 2. View ▸ Strip / Card / Robot
 3. Providers ▸ ☑ Claude Code / ☑ Codex (visibility)
-4. ☑ Claude usage polling, with its explanatory note
+4. ☑ Claude usage polling (off by default). Turning it on opens the consent dialog (§3.2).
 5. ☑ Always on top
 6. ☑ Click-through (hold Ctrl to interact)
 7. Opacity ▸ 100 / 85 / 70 / 50%

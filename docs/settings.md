@@ -16,7 +16,7 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
 
 ```jsonc
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "view": "card",                    // card | strip | robot
   "placement": {                     // see "Position" below
     "monitor": null,                 // device name of the monitor; null = primary
@@ -29,7 +29,11 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
   "theme": "system",                 // system | dark | light  (system follows Windows app mode)
   "language": "system",              // system | en | zh-Hant
   "providers": {
-    "claudeCode": { "visible": true, "polling": true },
+    "claudeCode": {
+      "visible": true,
+      "polling": false,              // opt-in; turning it on goes through the consent dialog
+      "pollingConsentAt": null       // ISO time the user accepted the consent dialog; null = never/cleared
+    },
     "codex":      { "visible": true }
   },
   "robot": {
@@ -42,6 +46,10 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
     "resetToast": false
   },
   "updates": { "autoCheck": true },
+  "hints": {
+    "pollingIntroShown": false,      // one-time first-run tray balloon about where Claude numbers come from
+    "lastPollingHintAt": null        // last Robot reminder Bubble (at most once per 24 h)
+  },
 
   // ---- file-only (advanced; no tray item) ----
   "advanced": {
@@ -76,6 +84,12 @@ Edits made in the file apply when QuotaBot next starts, or immediately if QuotaB
 - **DPI**: offsets are stored in DIPs. The Robot is drawn at whole multiples of the monitor's real pixels, so it stays crisp at 125% and 150% scaling.
 
 ## Migration
+
+- **v1 → v2**:
+  - Sets `providers.claudeCode.polling` to `false` and `pollingConsentAt` to `null`. v1 turned polling on without asking, so polling must be re-enabled through the consent dialog.
+  - Adds the `hints` defaults.
+  - The original file is backed up as `settings.v1.json`.
+
 
 - `schemaVersion` increases on breaking changes.
 - On load, QuotaBot migrates step by step (v1 → v2 → …), backs up the old file as `settings.v1.json` and writes the new one.

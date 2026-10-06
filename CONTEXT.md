@@ -9,11 +9,11 @@ An AI coding tool whose plan quota the widget tracks — currently Claude Code a
 _Avoid_: Service, tool, app, backend
 
 **Connected**:
-A Provider the widget can observe Usage for. Codex is Connected when its data folder exists. Claude Code is Connected when its CLI is installed and logged in and Claude usage polling is on.
+A Provider the widget can observe Usage for. Codex is Connected when its data folder exists. Claude Code is Connected when its global state file (`.claude.json`) has a signed-in account; its Usage then comes from Claude Code's own cache, refreshed by Claude usage polling only if the user turned that on.
 _Avoid_: Linked, enabled, installed
 
 **Claude usage polling**:
-The widget periodically asking Claude Code for its account-level Usage — reading Claude Code's own cache, or running its `/usage` command when the cache is stale.
+The opt-in behaviour, off by default, in which the widget runs Claude Code's `/usage` command when Claude Code's own cache is stale, so Claude Usage stays current even for users who never run `/usage` themselves.
 _Avoid_: Scraping, sync, refresh
 
 **Usage**:

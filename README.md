@@ -29,14 +29,13 @@ or app already wrote to disk.
 
 ### Claude Code
 
-Controlled by **Claude usage polling** (on by default; turn it off in the tray):
+By default QuotaBot **only reads Claude Code's own cached Usage** from `.claude.json`, with no network traffic and no processes started. That cache refreshes whenever Claude Code checks usage itself, for example when you run `/usage`. If you mostly use Claude Desktop or VS Code, it may not refresh at all, so QuotaBot shows how old the numbers are and reminds you how to get fresh ones.
 
-1. QuotaBot reads Claude Code's own cached Usage from `.claude.json`.
-2. When that cache is older than 15 minutes, QuotaBot runs your installed
-   `claude` CLI with `/usage` (`claude -p "/usage"`). That command asks Anthropic
-   using Claude Code's own login — QuotaBot only reads the printed result.
+For live numbers, turn on **Claude usage polling** in the tray. It's off by default and asks for confirmation first:
 
-With Claude usage polling off, QuotaBot doesn't show Claude Code.
+1. When the cache is older than 15 minutes, QuotaBot checks that your Claude Code CLI is signed in. It uses `claude auth status`, which is local.
+2. It then runs `claude -p "/usage"`, which asks Anthropic through Claude Code's own sign-in and network settings. QuotaBot only reads the result.
+3. **Known risk:** a Claude Code bug (#95822) can occasionally sign the CLI out during this check. If that happens, QuotaBot turns polling off and tells you; run `claude` and `/login` to sign in again. Claude Desktop and VS Code sign-ins are separate and not affected.
 
 ### Requirements
 
@@ -78,7 +77,7 @@ Right-click the tray icon for the menu:
 | --- | --- |
 | View | Switch between Strip, Card and Robot |
 | Providers | Show or hide Claude Code and Codex |
-| Claude usage polling | Allow running `claude -p "/usage"` when the cache is stale |
+| Claude usage polling | Off by default. Turning it on (after a confirmation) lets QuotaBot run `claude -p "/usage"` when the cache is stale |
 | Always on top | Keep the widget above other windows |
 | Click-through | Clicks pass through the widget; hold **Ctrl** to interact |
 | Opacity | Widget transparency |

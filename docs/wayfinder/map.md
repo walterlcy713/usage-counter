@@ -35,6 +35,7 @@ A build-ready spec for **QuotaBot**: a distributable, always-on-top Windows widg
 - [What does the Robot say?](tickets/017-bubble-copy.md): Copy is in `docs/bubble-copy.md`. 繁中 is written Chinese, and the +10% event fires for every Window.
 - [What is in the settings file?](tickets/018-settings.md): Schema is in `docs/settings.md`. Theme follows Windows, placement is anchor corner plus offset, and the Claude poll interval is file-only.
 - [Assemble the hand-off spec](tickets/019-spec-assembly.md): `docs/spec.md`, with milestones M0–M6 and acceptance checks. §7 lists the defaults awaiting confirmation.
+- [How should QuotaBot get Claude Usage after polling signed out the CLI?](tickets/020-claude-polling-after-logout.md): A + B. The default is cache-only, with no spawns. Polling is opt-in behind a consent dialog, with an auth-status pre-check and post-check that auto-disables it on sign-out. Stale-data reminders steer Desktop-only and VS Code-only users.
 
 ## Not yet specified
 
