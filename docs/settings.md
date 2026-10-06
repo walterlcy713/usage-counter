@@ -12,7 +12,7 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
   - So the tray can't drift from reality if the user disables QuotaBot in Task Manager or deletes the shortcut.
   - Turning it on from the tray recreates the shortcut and clears a Task Manager "disabled" marker.
 
-## Schema (v1), with defaults
+## Schema (v2), with defaults
 
 ```jsonc
 {
@@ -31,7 +31,7 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
   "providers": {
     "claudeCode": {
       "visible": true,
-      "polling": false,              // opt-in; turning it on goes through the consent dialog
+      "polling": false,              // opt-in; only effective with pollingConsentAt set (consent dialog). A hand edit to true without consent is reset to false on load, with a WARN.
       "pollingConsentAt": null       // ISO time the user accepted the consent dialog; null = never/cleared
     },
     "codex":      { "visible": true }
