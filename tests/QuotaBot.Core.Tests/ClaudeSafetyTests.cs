@@ -10,10 +10,15 @@ public sealed class ClaudeSafetyTests : IDisposable
     private string StateFile => Path.Combine(_dir, ".claude.json");
     private static readonly DateTimeOffset Now = new(2026, 10, 7, 12, 0, 0, TimeSpan.FromHours(8));
 
-    public ClaudeSafetyTests() => Directory.CreateDirectory(_dir);
+    public ClaudeSafetyTests()
+    {
+        Directory.CreateDirectory(_dir);
+        ClaudeUsagePoller.AcknowledgeSignOut(); // the sign-out flag is static: no state leaks between tests
+    }
 
     public void Dispose()
     {
+        ClaudeUsagePoller.AcknowledgeSignOut();
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
@@ -396,12 +401,35 @@ public sealed class ClaudeSafetyTests : IDisposable
         }
 
         Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, a.Command?.Outcome);
+        Assert.True(File.Exists(marker)); // still there when the second poll ran: the flag, not the marker, decided
         Assert.Equal(PollDecision.CliSignedOut, b.Decision);
         Assert.Null(b.Command);
     }
 
     [Fact]
-    public async Task Inflight_marker_is_removed_inside_the_gate_after_a_sign_out()
+    public async Task After_acknowledging_a_sign_out_a_new_marker_counts_again()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, ClaudeSpawnMarker.FileName);
+        var auth = new Queue<AuthState>([AuthState.SignedIn, AuthState.SignedOut]);
+        var ok = new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null);
+        var first = new ClaudeUsagePoller(StateFile, _ => Task.FromResult(ok), _ => Task.FromResult(auth.Dequeue()),
+            TimeSpan.FromMinutes(15), () => true, marker);
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, (await first.PollAsync(Now, CancellationToken.None)).Command?.Outcome);
+
+        // The hub handled it: marker deleted and the sign-out acknowledged.
+        ClaudeSpawnMarker.Delete(marker);
+        ClaudeUsagePoller.AcknowledgeSignOut();
+
+        File.WriteAllText(marker, "2026-10-07T13:00:00+08:00"); // a later spawn left a new marker
+        var later = new ClaudeUsagePoller(StateFile, _ => Task.FromResult(ok), _ => Task.FromResult(AuthState.SignedOut),
+            TimeSpan.FromMinutes(15), () => true, marker);
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, (await later.PollAsync(Now, CancellationToken.None)).Command?.Outcome);
+    }
+
+    [Fact]
+    public async Task Inflight_marker_is_kept_for_the_handler_after_a_sign_out()
     {
         WriteState(Now.AddHours(-5));
         var marker = Path.Combine(_dir, "claude-spawn-inflight");
@@ -413,7 +441,7 @@ public sealed class ClaudeSafetyTests : IDisposable
         var report = await poller.PollAsync(Now, CancellationToken.None);
 
         Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
-        Assert.False(File.Exists(marker)); // the report still says SignedOutDuringPoll for the handler
+        Assert.True(File.Exists(marker)); // the hub deletes it after HandleSafety
     }
 
     // ---------------- cache-only read ----------------

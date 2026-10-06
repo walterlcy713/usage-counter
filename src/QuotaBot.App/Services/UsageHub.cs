@@ -258,7 +258,10 @@ public sealed class UsageHub : IDisposable
             // The safety path runs even after a cancel or reconfigure; everything else is dropped then.
             var process = ClaudePollingSafety.HandleSafety(report, cts.IsCancellationRequested, _settings.Update, _toast, Loc.Instance, Log.Error);
             if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
+            {
                 ClaudeSpawnMarker.Delete(_inflightMarker); // the post-check result has been handled
+                ClaudeUsagePoller.AcknowledgeSignOut();
+            }
             if (!process)
             {
                 if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)

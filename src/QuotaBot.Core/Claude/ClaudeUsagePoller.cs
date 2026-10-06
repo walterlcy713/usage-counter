@@ -39,8 +39,11 @@ public sealed record PollReport(
 /// <param name="checkAuth">Runs <c>claude auth status</c> (a fake in tests).</param>
 /// <param name="cliAvailable">False when no CLI is installed: reported as CliNotFound without any process.</param>
 /// <param name="inflightMarker">
-/// A file written just before the spawn and removed after a safe post-check, so a post-check lost to an
-/// App exit is redone at the next start. After a sign-out it is left for the handler to remove.
+/// A file written just before the spawn and removed after a signed-in post-check, so a post-check lost to an
+/// App exit is redone at the next start. After a signed-out post-check it stays until the handler has
+/// auto-disabled polling and removed it (then calls <see cref="AcknowledgeSignOut"/>); meanwhile
+/// <see cref="SignOutReported"/> keeps a waiting poll from reporting the same sign-out twice. After an
+/// Unknown post-check it stays for the next start.
 /// </param>
 public sealed class ClaudeUsagePoller(
     string stateFile,
@@ -55,6 +58,17 @@ public sealed class ClaudeUsagePoller(
     /// killed on cancel, so without it a reconfigured loop could start a second <c>/usage</c> alongside it.
     /// </summary>
     public static readonly SemaphoreSlim SpawnGate = new(1, 1);
+
+    private static int _signOutReported;
+
+    /// <summary>
+    /// A post-check reported SignedOutDuringPoll that the handler has not acknowledged yet. While set, a
+    /// signed-out pre-check with the marker still present is a plain CliSignedOut, not a second sign-out.
+    /// </summary>
+    public static bool SignOutReported => Volatile.Read(ref _signOutReported) == 1;
+
+    /// <summary>The handler auto-disabled polling and deleted the marker: later markers count again.</summary>
+    public static void AcknowledgeSignOut() => Interlocked.Exchange(ref _signOutReported, 0);
 
     /// <summary>The real thing: <paramref name="command"/> guarded by the real <c>claude auth status</c>.</summary>
     public ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge, string? configDirOverride = null,
@@ -108,7 +122,7 @@ public sealed class ClaudeUsagePoller(
         CancellationToken cancellationToken)
     {
         var authBefore = await checkAuth(cancellationToken);
-        if (authBefore == AuthState.SignedOut && ClaudeSpawnMarker.Exists(inflightMarker))
+        if (authBefore == AuthState.SignedOut && ClaudeSpawnMarker.Exists(inflightMarker) && !SignOutReported)
         {
             // A spawn whose post-check never confirmed the sign-in, and now the CLI is signed out: treat it as a
             // sign-out during that poll. The marker stays for the handler to remove after the auto-disable.
@@ -155,10 +169,10 @@ public sealed class ClaudeUsagePoller(
                 Outcome = UsageCommandOutcome.SignedOutDuringPoll,
                 Detail = $"command outcome {result.Outcome}{(result.Detail is null ? "" : ": " + result.Detail)}",
             };
-            // Removed while the gate is still held, so a waiting poll's signed-out pre-check is a plain
-            // CliSignedOut rather than a second SignedOutDuringPoll (one auto-disable, one toast). The report
-            // itself carries the sign-out to the handler.
-            ClaudeSpawnMarker.Delete(inflightMarker);
+            // Set while the gate is still held, so a waiting poll's signed-out pre-check is a plain CliSignedOut
+            // rather than a second SignedOutDuringPoll (one auto-disable, one toast). The marker stays until the
+            // handler has auto-disabled, so an App exit before that still redoes the check at the next start.
+            Volatile.Write(ref _signOutReported, 1);
         }
         else if (authAfter == AuthState.SignedIn)
         {
