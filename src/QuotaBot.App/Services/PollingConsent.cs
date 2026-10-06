@@ -56,7 +56,7 @@ public static class ClaudePollingSafety
     {
         if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
         {
-            logError($"claude CLI was signed out during a /usage poll (auth status {report.AuthBefore} -> {report.AuthAfter}; " +
+            logError($"claude CLI was signed out during a /usage poll (auth status {report.AuthBefore?.ToString() ?? "-"} -> {report.AuthAfter?.ToString() ?? "-"}; " +
                 $"{report.Command.Detail}); Claude usage polling turned off and consent cleared");
             AutoDisable(update, toast, loc);
         }
