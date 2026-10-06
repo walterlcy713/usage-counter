@@ -97,8 +97,9 @@
   <data name="ClaudeCliNotFoundNotice" xml:space="preserve"><value>找不到 Claude Code CLI，輪詢已暫停。</value></data>
   <data name="ClaudePollingAutoDisabled" xml:space="preserve"><value>已關閉 Claude 用量輪詢：QuotaBot 查詢用量時 Claude Code CLI 被登出了。請用 /login 重新登入，Desktop 應用程式不受影響。</value></data>
   <data name="ConsentTitle" xml:space="preserve"><value>開啟 Claude 用量輪詢？</value></data>
-  <data name="ConsentBody1" xml:space="preserve"><value>QuotaBot 會每 15 分鐘最多執行一次你的 Claude Code CLI（claude -p "/usage"）以更新方案用量。它使用 Claude Code 自身的登入及網絡設定，QuotaBot 不會接觸你的憑證。</value></data>
+  <data name="ConsentBody1" xml:space="preserve"><value>QuotaBot 會每 {0} 分鐘最多執行一次你的 Claude Code CLI（claude -p "/usage"）以更新方案用量。它使用 Claude Code 自身的登入及網絡設定，QuotaBot 不會接觸你的憑證。</value></data>
   <data name="ConsentBody2" xml:space="preserve"><value>已知風險：Claude Code 的一個錯誤（#95822）偶爾會令 CLI 在檢查期間被登出。如發生，QuotaBot 會自動關閉輪詢並通知你，請用 /login 重新登入。Claude Desktop 及 VS Code 的登入不受影響。</value></data>
   <data name="ConsentTurnOn" xml:space="preserve"><value>開啟</value></data>
   <data name="ConsentCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="ClaudeWaitingNotice" xml:space="preserve"><value>正在等待 Claude 用量…</value></data>
 </root>

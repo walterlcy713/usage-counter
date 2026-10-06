@@ -110,11 +110,121 @@ public sealed class ClaudeSafetyTests
         var store = new Store();
         var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
 
-        Assert.False(reminders.TryTakeIntro(claudeConnected: false));
-        Assert.True(reminders.TryTakeIntro(claudeConnected: true));
+        Assert.False(reminders.TryTakeIntro(claudeConnected: false, Now.AddHours(-5)));
+        Assert.True(reminders.TryTakeIntro(claudeConnected: true, Now.AddHours(-5)));
         Assert.True(store.Settings.Hints.PollingIntroShown);
-        Assert.False(reminders.TryTakeIntro(claudeConnected: true));
+        Assert.False(reminders.TryTakeIntro(claudeConnected: true, null));
         Assert.Equal(1, store.Updates);
+    }
+
+    [Fact]
+    public void Intro_waits_while_the_cache_is_fresh_or_polling_is_on()
+    {
+        var store = new Store();
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
+
+        Assert.False(reminders.TryTakeIntro(claudeConnected: true, Now.AddMinutes(-10)));
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        Assert.False(reminders.TryTakeIntro(claudeConnected: true, null));
+        Assert.False(store.Settings.Hints.PollingIntroShown);
+        Assert.Equal(0, store.Updates);
+    }
+
+    // ---------------- safety handling of a poll report (B1) ----------------
+
+    private static PollReport SignedOutReport() =>
+        new(PollDecision.RanCommand, null, new UsageCommandResult(UsageCommandOutcome.SignedOutDuringPoll, 0, TimeSpan.Zero, [], null),
+            null, AuthState.SignedIn, AuthState.SignedOut);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Signed_out_during_poll_auto_disables_even_after_cancel(bool cancelled)
+    {
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        store.Settings.Providers.ClaudeCode.PollingConsentAt = Now;
+        var toast = new FakeToast();
+        var errors = new List<string>();
+
+        var process = ClaudePollingSafety.HandleSafety(SignedOutReport(), cancelled, store.Update, toast, En, errors.Add);
+
+        Assert.Equal(!cancelled, process);
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Null(store.Settings.Providers.ClaudeCode.PollingConsentAt);
+        Assert.Single(toast.Shown);
+        Assert.Single(errors);
+    }
+
+    [Fact]
+    public void Other_reports_after_cancel_are_dropped_without_side_effects()
+    {
+        var store = new Store();
+        var toast = new FakeToast();
+
+        Assert.False(ClaudePollingSafety.HandleSafety(Ran(UsageCommandOutcome.Ok), true, store.Update, toast, En, _ => { }));
+        Assert.True(ClaudePollingSafety.HandleSafety(Ran(UsageCommandOutcome.Ok), false, store.Update, toast, En, _ => { }));
+        Assert.Equal(0, store.Updates);
+        Assert.Empty(toast.Shown);
+    }
+
+    [Fact]
+    public async Task Loop_raises_a_signed_out_report_even_when_cancelled_during_the_poll()
+    {
+        using var cts = new CancellationTokenSource();
+        var reports = new List<PollReport>();
+        var loop = new ClaudePollLoop(
+            _ => { cts.Cancel(); return Task.FromResult(SignedOutReport()); },
+            () => throw new IOException("state file locked"),
+            _ => Task.FromResult(true), () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+        loop.Polled += (report, _, _) => reports.Add(report);
+
+        await loop.RunAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, Assert.Single(reports).Command?.Outcome);
+    }
+
+    [Fact]
+    public void Polling_runs_only_with_consent()
+    {
+        Assert.False(ClaudePollingSafety.PollingAllowed(new ClaudeCodeSettings { Polling = true }));
+        Assert.False(ClaudePollingSafety.PollingAllowed(new ClaudeCodeSettings { Polling = false, PollingConsentAt = Now }));
+        Assert.True(ClaudePollingSafety.PollingAllowed(new ClaudeCodeSettings { Polling = true, PollingConsentAt = Now }));
+    }
+
+    [Fact]
+    public void Consent_body_names_the_poll_interval()
+    {
+        Assert.Contains("at most every 30 minutes", PollingConsent.Body1(En, 30));
+        Assert.Contains("每 30 分鐘", PollingConsent.Body1(MakeLoc("zh-Hant"), 30));
+    }
+
+    // ---------------- account switch (non-blocker 6) ----------------
+
+    private static ClaudeUsageCacheState State(string? account, DateTimeOffset? observed) =>
+        new(account, observed is { } at ? new Snapshot(Provider.ClaudeCode, at, SnapshotSource.ClaudeUsageCache, []) : null);
+
+    [Fact]
+    public void Account_switch_forgets_the_old_data_and_applies_the_new_cache()
+    {
+        var (forget, apply) = ClaudeCacheDecision.Decide("old", State("new", Now.AddHours(-3)), shownObservedAt: Now.AddMinutes(-1));
+        Assert.True(forget);
+        Assert.True(apply);
+    }
+
+    [Fact]
+    public void Same_account_applies_only_a_newer_snapshot()
+    {
+        Assert.Equal((false, false), ClaudeCacheDecision.Decide("u1", State("u1", Now.AddHours(-3)), Now.AddMinutes(-1)));
+        Assert.Equal((false, true), ClaudeCacheDecision.Decide("u1", State("u1", Now), Now.AddMinutes(-1)));
+        Assert.Equal((false, true), ClaudeCacheDecision.Decide(null, State("u1", Now), null));
+        Assert.Equal((false, false), ClaudeCacheDecision.Decide(null, State("u1", null), null));
+    }
+
+    [Fact]
+    public void Logout_forgets_the_old_data()
+    {
+        Assert.Equal((true, false), ClaudeCacheDecision.Decide("u1", State(null, null), Now));
     }
 
     // ---------------- consent ----------------
@@ -268,6 +378,16 @@ public sealed class ClaudeSafetyTests
         Assert.False(vm.HasStrip);
         Assert.Empty(vm.Windows);
         Assert.Equal("/usage", vm.StripLine2);
+    }
+
+    [Fact]
+    public void No_snapshot_while_polling_is_on_says_waiting_without_a_link()
+    {
+        var vm = ProviderVm.Build(En, [], Now, claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: null)).Single();
+
+        Assert.Equal(En["ClaudeWaitingNotice"], vm.Hint);
+        Assert.Equal("Waiting for Claude usage…", vm.Hint);
+        Assert.False(vm.HasHintLink);
     }
 
     [Fact]

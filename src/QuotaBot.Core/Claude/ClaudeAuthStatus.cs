@@ -33,6 +33,7 @@ public static class ClaudeAuthStatus
         try
         {
             Directory.CreateDirectory(AppPaths.ClaudeProbeCwd);
+            cancellationToken.ThrowIfCancellationRequested();
             process = Process.Start(startInfo);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
@@ -45,10 +46,10 @@ public static class ClaudeAuthStatus
         using (process)
         {
             process.StandardInput.Close();
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutSource.CancelAfter(timeout);
+            // Like the /usage spawn, a started CLI is not killed on cancel, only on its own timeout.
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            using var timeoutSource = new CancellationTokenSource(timeout);
             try
             {
                 await process.WaitForExitAsync(timeoutSource.Token);
@@ -56,7 +57,6 @@ public static class ClaudeAuthStatus
             catch (OperationCanceledException)
             {
                 try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                cancellationToken.ThrowIfCancellationRequested();
                 return Parse(null, "");
             }
             await stderrTask;

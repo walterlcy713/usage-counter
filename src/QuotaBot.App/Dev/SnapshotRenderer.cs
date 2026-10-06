@@ -114,9 +114,16 @@ internal static class SnapshotRenderer
                 noDataVm.Set(ProviderVm.Build(loc, noData, Now, claude: reminding), View.Card, dark, 85, loc["NotConnected"], 96);
                 RenderPng(noDataVm, backdrop, Path.Combine(outputDir, $"claude-no-data-card-{theme}-{lang}.png"));
                 count++;
+
+                // Polling on, first poll not back yet: "Waiting for Claude usage…", no link.
+                var waitingVm = new WidgetVm();
+                waitingVm.Set(ProviderVm.Build(loc, noData, Now, claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: null)),
+                    View.Card, dark, 85, loc["NotConnected"], 96);
+                RenderPng(waitingVm, backdrop, Path.Combine(outputDir, $"claude-no-data-polling-on-card-{theme}-{lang}.png"));
+                count++;
             }
 
-            var dialog = new PollingConsentWindow(loc, dark: true).DetachContent();
+            var dialog = new PollingConsentWindow(loc, dark: true, pollMinutes: 15).DetachContent();
             RenderElement(new Border { Background = new SolidColorBrush(DarkBackdrop), Padding = new Thickness(16), Child = dialog },
                 Path.Combine(outputDir, $"consent-dialog-{lang}.png"));
             count++;

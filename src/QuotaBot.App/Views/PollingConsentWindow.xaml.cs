@@ -13,11 +13,12 @@ namespace QuotaBot.App.Views;
 /// </summary>
 public partial class PollingConsentWindow : Window
 {
-    public PollingConsentWindow(Loc loc, bool dark)
+    /// <param name="pollMinutes"><c>settings.advanced.claudePollMinutes</c>, named in paragraph 1.</param>
+    public PollingConsentWindow(Loc loc, bool dark, int pollMinutes)
     {
         InitializeComponent();
         TitleText.Text = loc["ConsentTitle"];
-        Body1.Text = loc["ConsentBody1"];
+        Body1.Text = PollingConsent.Body1(loc, pollMinutes);
         Body2.Text = loc["ConsentBody2"];
         TurnOnButton.Content = loc["ConsentTurnOn"];
         CancelButton.Content = loc["ConsentCancel"];

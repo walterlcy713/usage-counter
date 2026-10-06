@@ -27,6 +27,7 @@ public sealed class SettingsService : IDisposable
         _store = new SettingsStore(_path);
         Current = _store.Load();
         LoadIssue = _store.LastLoadIssue;
+        LoadWarnings = _store.LastLoadWarnings;
         _lastHash = HashOfFile();
         _saveTimer = new Timer(_ => Flush());
 
@@ -44,6 +45,9 @@ public sealed class SettingsService : IDisposable
 
     /// <summary>Set when the file was unreadable at startup and was moved to <c>.bad</c>.</summary>
     public string? LoadIssue { get; }
+
+    /// <summary>Values corrected at startup (e.g. polling without consent), for WARN logs; already saved.</summary>
+    public IReadOnlyList<string> LoadWarnings { get; }
 
     public AppSettings Current { get; private set; }
 
@@ -110,7 +114,15 @@ public sealed class SettingsService : IDisposable
                     }
                     _lastHash = hash;
                     Current = next;
+                    if (_store.LastLoadWarnings.Count > 0)
+                    {
+                        // Write the corrected values back, so the file shows what is in effect.
+                        _savePending = true;
+                        _saveTimer.Change(SaveDelay, Timeout.InfiniteTimeSpan);
+                    }
                 }
+                foreach (var warning in _store.LastLoadWarnings)
+                    Warning?.Invoke($"settings: {warning}");
                 Changed?.Invoke();
                 return;
             }

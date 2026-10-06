@@ -190,7 +190,7 @@ public sealed class SettingsStoreTests : IDisposable
     public void Current_version_has_no_migration_and_no_backup()
     {
         Assert.Equal(2, SettingsStore.CurrentSchemaVersion);
-        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true}}}""");
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true, "pollingConsentAt": "2026-10-07T09:00:00+08:00"}}}""");
         var s = new SettingsStore(SettingsPath).Load();
         Assert.True(s.Providers.ClaudeCode.Polling);
         Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
@@ -377,6 +377,40 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(s.Providers.ClaudeCode.Polling);
         Assert.Equal(v1, File.ReadAllText(SettingsPath));
         Assert.False(File.Exists(Path.Combine(_dir, "settings.v1.json")));
+    }
+
+    [Fact]
+    public void Hand_edited_polling_without_consent_is_turned_off_saved_and_reported()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        var s = store.Load();
+
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Contains("polling needs consent; turned off", store.LastLoadWarnings);
+        Assert.False((bool)JsonNode.Parse(File.ReadAllText(SettingsPath))!["providers"]!["claudeCode"]!["polling"]!);
+    }
+
+    [Fact]
+    public void TryRead_turns_off_polling_without_consent_and_reports_it()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        Assert.True(store.TryRead(out var s, out _));
+        Assert.False(s.Providers.ClaudeCode.Polling);
+        Assert.Contains("polling needs consent; turned off", store.LastLoadWarnings);
+    }
+
+    [Fact]
+    public void Polling_with_consent_stays_on_without_warning()
+    {
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 2, "providers": {"claudeCode": {"polling": true, "pollingConsentAt": "2026-10-07T09:00:00+08:00"}}}""");
+        var store = new SettingsStore(SettingsPath);
+
+        Assert.True(store.Load().Providers.ClaudeCode.Polling);
+        Assert.Empty(store.LastLoadWarnings);
     }
 
     [Fact]

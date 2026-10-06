@@ -161,6 +161,60 @@ public sealed class ClaudeSafetyTests : IDisposable
         Assert.Equal(UsageCommandOutcome.Ok, report.Command?.Outcome);
     }
 
+    [Fact]
+    public async Task Unreadable_state_file_after_the_spawn_still_runs_the_post_check()
+    {
+        WriteState(Now.AddHours(-5));
+        var fakes = new Fakes { Auth = new([AuthState.SignedIn, AuthState.SignedOut]) };
+        fakes.DuringSpawn = () => File.WriteAllText(StateFile, """{"oauthAccount": {"accountUu""");
+
+        var report = await fakes.Poller(StateFile).PollAsync(Now, CancellationToken.None);
+
+        Assert.Equal(2, fakes.AuthChecks);
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
+    }
+
+    [Fact]
+    public async Task Cancel_during_the_spawn_still_runs_the_post_check_and_reports()
+    {
+        WriteState(Now.AddHours(-5));
+        using var cts = new CancellationTokenSource();
+        var authTokens = new List<CancellationToken>();
+        var auth = new Queue<AuthState>([AuthState.SignedIn, AuthState.SignedOut]);
+        var poller = new ClaudeUsagePoller(StateFile,
+            ct =>
+            {
+                cts.Cancel();
+                ct.ThrowIfCancellationRequested();
+                return Task.FromResult<UsageCommandResult>(null!);
+            },
+            ct => { authTokens.Add(ct); return Task.FromResult(auth.Dequeue()); },
+            TimeSpan.FromMinutes(15),
+            () => true);
+
+        var report = await poller.PollAsync(Now, cts.Token);
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
+        Assert.Equal(2, authTokens.Count);
+        Assert.False(authTokens[1].CanBeCanceled);
+    }
+
+    [Fact]
+    public async Task Cancel_before_the_spawn_prevents_it()
+    {
+        WriteState(Now.AddHours(-5));
+        using var cts = new CancellationTokenSource();
+        var spawns = 0;
+        var poller = new ClaudeUsagePoller(StateFile,
+            _ => { spawns++; return Task.FromResult(new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null)); },
+            _ => { cts.Cancel(); return Task.FromResult(AuthState.SignedIn); },
+            TimeSpan.FromMinutes(15),
+            () => true);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => poller.PollAsync(Now, cts.Token));
+        Assert.Equal(0, spawns);
+    }
+
     // ---------------- cache-only read ----------------
 
     [Fact]
