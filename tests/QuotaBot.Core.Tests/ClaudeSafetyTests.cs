@@ -365,7 +365,43 @@ public sealed class ClaudeSafetyTests : IDisposable
     }
 
     [Fact]
-    public async Task Inflight_marker_is_kept_for_the_handler_after_a_sign_out()
+    public async Task A_waiting_poll_after_a_sign_out_reports_a_plain_cli_signed_out()
+    {
+        WriteState(Now.AddHours(-5));
+        var marker = Path.Combine(_dir, ClaudeSpawnMarker.FileName);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ok = new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null);
+        var firstAuth = new Queue<AuthState>([AuthState.SignedIn, AuthState.SignedOut]);
+        var first = new ClaudeUsagePoller(StateFile,
+            async _ => { started.SetResult(); await release.Task; return ok; },
+            _ => Task.FromResult(firstAuth.Dequeue()), TimeSpan.FromMinutes(15), () => true, marker);
+        var second = new ClaudeUsagePoller(StateFile,
+            _ => Task.FromResult(ok),
+            _ => Task.FromResult(AuthState.SignedOut), TimeSpan.FromMinutes(15), () => true, marker);
+
+        var firstPoll = first.PollAsync(Now, CancellationToken.None);
+        PollReport a, b;
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var secondPoll = second.PollAsync(Now, CancellationToken.None);
+            release.TrySetResult();
+            a = await firstPoll.WaitAsync(TimeSpan.FromSeconds(5));
+            b = await secondPoll.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            release.TrySetResult(); // never leave the static gate held
+        }
+
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, a.Command?.Outcome);
+        Assert.Equal(PollDecision.CliSignedOut, b.Decision);
+        Assert.Null(b.Command);
+    }
+
+    [Fact]
+    public async Task Inflight_marker_is_removed_inside_the_gate_after_a_sign_out()
     {
         WriteState(Now.AddHours(-5));
         var marker = Path.Combine(_dir, "claude-spawn-inflight");
@@ -377,7 +413,7 @@ public sealed class ClaudeSafetyTests : IDisposable
         var report = await poller.PollAsync(Now, CancellationToken.None);
 
         Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, report.Command?.Outcome);
-        Assert.True(File.Exists(marker));
+        Assert.False(File.Exists(marker)); // the report still says SignedOutDuringPoll for the handler
     }
 
     // ---------------- cache-only read ----------------

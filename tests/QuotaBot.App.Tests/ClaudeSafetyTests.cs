@@ -339,6 +339,22 @@ public sealed class ClaudeSafetyTests
     }
 
     [Fact]
+    public void Paused_notice_comes_back_after_polling_is_toggled_off_and_on()
+    {
+        var notice = ClaudeNoticeRules.OnConfigure("ClaudePollingPausedNotice", allowed: false, markerBlocked: true);
+        Assert.Null(notice);
+        notice = ClaudeNoticeRules.OnConfigure(notice, allowed: true, markerBlocked: true);
+        Assert.Equal("ClaudePollingPausedNotice", notice);
+    }
+
+    [Fact]
+    public void Other_notices_are_left_alone_on_configure()
+    {
+        Assert.Equal("ClaudePollingAutoDisabled", ClaudeNoticeRules.OnConfigure("ClaudePollingAutoDisabled", allowed: false, markerBlocked: false));
+        Assert.Null(ClaudeNoticeRules.OnConfigure(null, allowed: true, markerBlocked: false));
+    }
+
+    [Fact]
     public void Paused_notice_replaces_the_waiting_line()
     {
         var vm = ProviderVm.Build(En, [], Now, claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: "ClaudePollingPausedNotice")).Single();

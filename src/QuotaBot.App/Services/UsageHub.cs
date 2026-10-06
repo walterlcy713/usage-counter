@@ -9,6 +9,19 @@ using QuotaBot.Core.Usage;
 
 namespace QuotaBot.App.Services;
 
+/// <summary>How the Claude notice changes when the polling configuration is re-evaluated.</summary>
+public static class ClaudeNoticeRules
+{
+    /// <param name="allowed">Polling is on with consent.</param>
+    /// <param name="markerBlocked">The in-flight marker check blocked polling this session.</param>
+    public static string? OnConfigure(string? notice, bool allowed, bool markerBlocked) => (allowed, markerBlocked) switch
+    {
+        (true, true) => "ClaudePollingPausedNotice", // back after an off/on toggle while still blocked
+        (false, _) when notice == "ClaudePollingPausedNotice" => null,
+        _ => notice,
+    };
+}
+
 /// <summary>What a Claude cache read does to the tracker.</summary>
 public static class ClaudeCacheDecision
 {
@@ -187,8 +200,7 @@ public sealed class UsageHub : IDisposable
             _markerCheckLogged = true;
             Log.Info($"claude-spawn-inflight found ({_inflightMarker}); running claude auth status once before polling");
         }
-        if (!allowed && ClaudeNoticeKey == "ClaudePollingPausedNotice")
-            ClaudeNoticeKey = null;
+        ClaudeNoticeKey = ClaudeNoticeRules.OnConfigure(ClaudeNoticeKey, allowed, _markerGate.Blocked);
         var config = (Polling: allowed && markerReady, s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
         if (_claudeConfig == config && !_claudeCliPaused)
             return;
@@ -435,6 +447,8 @@ public sealed class UsageHub : IDisposable
 
         switch (report.Decision, outcome)
         {
+            case (_, UsageCommandOutcome.SignedOutDuringPoll):
+                break; // already logged (ERROR) and auto-disabled by ClaudePollingSafety.HandleSafety
             case (PollDecision.CliSignedOut, _):
                 Log.Warn("claude auth status: the CLI is not signed in; /usage not run, checking again next interval");
                 break;
@@ -456,8 +470,6 @@ public sealed class UsageHub : IDisposable
                 _claudeCliPaused = true;
                 Log.Warn("claude CLI not found; polling paused until settings change (the cache source keeps working)");
                 break;
-            case (_, UsageCommandOutcome.SignedOutDuringPoll):
-                break; // already auto-disabled by ClaudePollingSafety.HandleSafety
             case (_, not null):
                 _claudeLoggedOut = false;
                 break;
