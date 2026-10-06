@@ -33,11 +33,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - build: 0 warnings;
   - tests: Core 116/116, App 208/208;
   - smoke: default-off plus a marker with polling off, both without `--no-claude-spawn`. 0 new claude.exe, 0 auth-status lines, and the marker was kept.
+- 2026-10-07: confirmation pass 4 came back **clean**. The 3 small in-change items were fixed by the coder in f599eaf and merged: paused notice after a toggle, no misleading WARN, a single auto-disable. Re-run: 0 warnings; Core 117/117, App 210/210; default-off smoke spawned 0 new claude.exe.
 
 ## State
 
 - In flight: none.
-- Next move: confirmation pass 4; merge into `master`; re-pack 0.1.1.
+- Next move: reviewer confirms the f599eaf delta; merge into `master`; re-pack 0.1.1.
 
 ## Decisions made autonomously
 
