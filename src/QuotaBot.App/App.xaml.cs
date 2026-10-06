@@ -128,7 +128,9 @@ public partial class App : Application
         _theme.SystemThemeChanged += () => Dispatcher.BeginInvoke(Refresh);
         _reminders = new ClaudeReminders(() => _settings.Current, _settings.Update, () => DateTimeOffset.Now);
         _vm.TurnOnPollingCommand = new RelayCommand(RequestPollingOn);
-        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn, new ToastService());
+        // Smoke runs keep the in-flight marker next to their temp settings, like their logs.
+        var inflightMarker = Path.Combine(_args.SmokeSeconds is null ? AppPaths.Root : settingsDir, Core.Claude.ClaudeSpawnMarker.FileName);
+        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn, new ToastService(), inflightMarker);
         _hub.Updated += Refresh;
         _hub.EventsRaised += OnUsageEvents;
 

@@ -14,6 +14,8 @@ public enum PollDecision
     CliSignedOut,
     /// <summary>The pre-check timed out or was unreadable; nothing was spawned this interval.</summary>
     AuthUnknown,
+    /// <summary>The state file was unreadable (half-written, locked); this interval is skipped, nothing spawned.</summary>
+    StateUnreadable,
 }
 
 /// <param name="AuthBefore">The pre-check result, when one ran.</param>
@@ -36,28 +38,43 @@ public sealed record PollReport(
 /// <param name="runCommand">Runs <c>claude -p "/usage"</c> (a fake in tests).</param>
 /// <param name="checkAuth">Runs <c>claude auth status</c> (a fake in tests).</param>
 /// <param name="cliAvailable">False when no CLI is installed: reported as CliNotFound without any process.</param>
+/// <param name="inflightMarker">
+/// A file written just before the spawn and removed after a safe post-check, so a post-check lost to an
+/// App exit is redone at the next start. After a sign-out it is left for the handler to remove.
+/// </param>
 public sealed class ClaudeUsagePoller(
     string stateFile,
     Func<CancellationToken, Task<UsageCommandResult>> runCommand,
     Func<CancellationToken, Task<AuthState>> checkAuth,
     TimeSpan maxCacheAge,
-    Func<bool> cliAvailable)
+    Func<bool> cliAvailable,
+    string? inflightMarker = null)
 {
+    /// <summary>
+    /// One spawn at a time, process-wide: held from the pre-check to the post-check. A started CLI is never
+    /// killed on cancel, so without it a reconfigured loop could start a second <c>/usage</c> alongside it.
+    /// </summary>
+    public static readonly SemaphoreSlim SpawnGate = new(1, 1);
+
     /// <summary>The real thing: <paramref name="command"/> guarded by the real <c>claude auth status</c>.</summary>
-    public ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge, string? configDirOverride = null)
+    public ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge, string? configDirOverride = null,
+        string? inflightMarker = null)
         : this(stateFile,
             command.RunAsync,
             ct => ClaudePaths.FindCli() is { } cli
                 ? ClaudeAuthStatus.CheckAsync(cli, configDirOverride, ClaudeAuthStatus.DefaultTimeout, ct)
                 : Task.FromResult(AuthState.Unknown),
             maxCacheAge,
-            () => ClaudePaths.FindCli() is not null)
+            () => ClaudePaths.FindCli() is not null,
+            inflightMarker)
     {
     }
 
     public async Task<PollReport> PollAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var before = ClaudeUsageCache.Read(stateFile);
+        var before = ClaudeUsageCache.TryRead(stateFile);
+        if (before is null)
+            return new PollReport(PollDecision.StateUnreadable, null, null, null);
         if (before.AccountUuid is null)
             return new PollReport(PollDecision.NotLoggedIn, null, null, null);
 
@@ -71,6 +88,25 @@ public sealed class ClaudeUsagePoller(
             return new PollReport(PollDecision.RanCommand, cacheAge, notFound, null);
         }
 
+        // A cancelled waiter throws here, before any process.
+        await SpawnGate.WaitAsync(cancellationToken);
+        try
+        {
+            // Another poll may have refreshed the cache while this one waited.
+            if (ClaudeUsageCache.TryRead(stateFile) is { AccountUuid: not null, Cached: { } refreshed }
+                && now - refreshed.ObservedAt <= maxCacheAge)
+                return new PollReport(PollDecision.UsedCache, now - refreshed.ObservedAt, null, refreshed);
+            return await PreCheckSpawnPostCheckAsync(before, cacheAge, now, cancellationToken);
+        }
+        finally
+        {
+            SpawnGate.Release();
+        }
+    }
+
+    private async Task<PollReport> PreCheckSpawnPostCheckAsync(ClaudeUsageCacheState before, TimeSpan? cacheAge, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var authBefore = await checkAuth(cancellationToken);
         if (authBefore == AuthState.SignedOut)
             return new PollReport(PollDecision.CliSignedOut, cacheAge, null, before.Cached, authBefore);
@@ -79,6 +115,7 @@ public sealed class ClaudeUsagePoller(
 
         // The last point where a cancel still prevents the spawn.
         cancellationToken.ThrowIfCancellationRequested();
+        WriteMarker(now);
 
         // From here on the post-check runs whatever happens: a failing or cancelled run becomes a Failed
         // result instead of an exception, the state read cannot throw, and the post-check ignores the
@@ -111,8 +148,15 @@ public sealed class ClaudeUsagePoller(
                 Detail = $"command outcome {result.Outcome}{(result.Detail is null ? "" : ": " + result.Detail)}",
             };
         }
+        else if (authAfter == AuthState.SignedIn)
+        {
+            // Only a confirmed sign-in clears the marker; after Unknown the next start checks again.
+            ClaudeSpawnMarker.Delete(inflightMarker);
+        }
         return new PollReport(PollDecision.RanCommand, cacheAge, result, snapshot, authBefore, authAfter);
     }
+
+    private void WriteMarker(DateTimeOffset now) => ClaudeSpawnMarker.Write(inflightMarker, now);
 
     /// <summary>
     /// A refreshed cache beats the text: it has exact Reset times, and the run can refresh it

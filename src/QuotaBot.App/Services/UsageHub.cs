@@ -62,6 +62,8 @@ public sealed class UsageHub : IDisposable
     private string? _claudeAccount;
     private UsageCommandOutcome? _claudeLastOutcome;
     private readonly IToastSink _toast;
+    private readonly string? _inflightMarker;
+    private bool _markerBlocked;
     private volatile bool _disposed;
 
     private static readonly TimeSpan CacheDebounce = TimeSpan.FromSeconds(2);
@@ -70,8 +72,10 @@ public sealed class UsageHub : IDisposable
     private readonly Dictionary<Provider, string?> _notConnectedReason = [];
 
     /// <param name="toast">For the polling auto-disable toast, shown whatever <c>alerts.toast</c> says.</param>
-    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast)
+    /// <param name="inflightMarker">The <c>claude-spawn-inflight</c> marker path (null disables it).</param>
+    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast, string? inflightMarker)
     {
+        _inflightMarker = inflightMarker;
         _dispatcher = dispatcher;
         _settings = settings;
         _noClaudeSpawn = noClaudeSpawn;
@@ -95,8 +99,44 @@ public sealed class UsageHub : IDisposable
 
     public void Start()
     {
+        if (ClaudeSpawnMarker.Exists(_inflightMarker))
+        {
+            // The App exited between a spawn and its post-check: redo it before any polling.
+            _markerBlocked = true;
+            _ = CheckInflightMarkerAsync();
+        }
         Reconfigure();
         _tick.Start();
+    }
+
+    private async Task CheckInflightMarkerAsync()
+    {
+        Log.Info($"claude-spawn-inflight found at startup ({_inflightMarker}); running claude auth status once");
+        var configDir = _settings.Current.Advanced.ClaudeConfigDir;
+        bool allowed;
+        var signedOut = false;
+        try
+        {
+            allowed = await ClaudePollingSafety.CheckInflightMarkerAsync(_inflightMarker!,
+                ct => ClaudePaths.FindCli() is { } cli
+                    ? ClaudeAuthStatus.CheckAsync(cli, configDir, ClaudeAuthStatus.DefaultTimeout, ct)
+                    : Task.FromResult(AuthState.Unknown),
+                _settings.Update, _toast, Loc.Instance, message => { signedOut = true; Log.Error(message); }, Log.Warn);
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"claude-spawn-inflight check failed; polling not started this session: {e.GetType().Name}: {e.Message}");
+            allowed = false;
+        }
+        if (_disposed)
+            return;
+        var markerGone = !ClaudeSpawnMarker.Exists(_inflightMarker);
+        Log.Info($"claude-spawn-inflight check done: pollingAllowed={allowed} markerRemoved={markerGone}");
+        if (signedOut)
+            ClaudeNoticeKey = "ClaudePollingAutoDisabled";
+        _markerBlocked = !allowed;
+        _claudeCliPaused = true; // force ConfigureClaude to re-evaluate
+        Reconfigure();
     }
 
     /// <summary>Applies the current settings: Codex home, Claude polling, interval, config dir, threshold.</summary>
@@ -156,7 +196,8 @@ public sealed class UsageHub : IDisposable
     private void ConfigureClaude(AppSettings s)
     {
         // Polling needs both the switch and a recorded consent (decision 020).
-        var config = (Polling: ClaudePollingSafety.PollingAllowed(s.Providers.ClaudeCode), s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
+        var config = (Polling: ClaudePollingSafety.PollingAllowed(s.Providers.ClaudeCode) && !_markerBlocked,
+            s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
         if (_claudeConfig == config && !_claudeCliPaused)
             return;
         var wasPolling = _claudeConfig?.Polling == true;
@@ -198,7 +239,7 @@ public sealed class UsageHub : IDisposable
         var interval = TimeSpan.FromMinutes(config.ClaudePollMinutes);
         var configDir = config.ClaudeConfigDir;
         var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20), configDir);
-        var poller = new ClaudeUsagePoller(stateFile, command, interval, configDir);
+        var poller = new ClaudeUsagePoller(stateFile, command, interval, configDir, _inflightMarker);
         var timer = new PeriodicTimer(interval);
         var cts = _claudeCts = new CancellationTokenSource();
         var loop = _claudeLoop = new ClaudePollLoop(
@@ -211,7 +252,10 @@ public sealed class UsageHub : IDisposable
         loop.Polled += (report, account, duration) =>
         {
             // The safety path runs even after a cancel or reconfigure; everything else is dropped then.
-            if (!ClaudePollingSafety.HandleSafety(report, cts.IsCancellationRequested, _settings.Update, _toast, Loc.Instance, Log.Error))
+            var process = ClaudePollingSafety.HandleSafety(report, cts.IsCancellationRequested, _settings.Update, _toast, Loc.Instance, Log.Error);
+            if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
+                ClaudeSpawnMarker.Delete(_inflightMarker); // the post-check result has been handled
+            if (!process)
             {
                 if (report.Command?.Outcome == UsageCommandOutcome.SignedOutDuringPoll)
                 {
@@ -253,7 +297,9 @@ public sealed class UsageHub : IDisposable
     /// <summary><c>--no-claude-spawn</c>: Claude Code's cache stands in for a poll.</summary>
     private static PollReport CacheOnly(string stateFile)
     {
-        var state = ClaudeUsageCache.Read(stateFile);
+        var state = ClaudeUsageCache.TryRead(stateFile);
+        if (state is null)
+            return new PollReport(PollDecision.StateUnreadable, null, null, null);
         return state.AccountUuid is null
             ? new PollReport(PollDecision.NotLoggedIn, null, null, null)
             : new PollReport(PollDecision.UsedCache, DateTimeOffset.Now - state.Cached?.ObservedAt, null, state.Cached);
@@ -318,6 +364,19 @@ public sealed class UsageHub : IDisposable
     /// <summary>Runs on a pool thread (timer callback); the result is applied on the UI thread.</summary>
     private void ReadCache(string stateFile, int generation, string why)
     {
+        // A timer callback on a pool thread: nothing may escape it.
+        try
+        {
+            ReadCacheCore(stateFile, generation, why);
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"claude cache read ({why}) failed: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    private void ReadCacheCore(string stateFile, int generation, string why)
+    {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var state = ClaudeUsageCache.TryRead(stateFile);
         stopwatch.Stop();
@@ -379,12 +438,16 @@ public sealed class UsageHub : IDisposable
             _claudeAccount = account;
         if (outcome is { } o)
             _claudeLastOutcome = o;
-        ClaudeNoticeKey = ClaudePollingSafety.NoticeKeyFor(report.Decision, outcome);
+        if (report.Decision != PollDecision.StateUnreadable)
+            ClaudeNoticeKey = ClaudePollingSafety.NoticeKeyFor(report.Decision, outcome);
 
         switch (report.Decision, outcome)
         {
             case (PollDecision.CliSignedOut, _):
                 Log.Warn("claude auth status: the CLI is not signed in; /usage not run, checking again next interval");
+                break;
+            case (PollDecision.StateUnreadable, _):
+                Log.Warn("claude state file unreadable at poll time (half-written?); this interval skipped, nothing spawned");
                 break;
             case (PollDecision.AuthUnknown, _):
                 Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run this interval");
