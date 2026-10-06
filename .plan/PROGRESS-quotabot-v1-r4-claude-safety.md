@@ -18,6 +18,13 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
   - tests: Core 101/101, App 185/185;
   - snapshots: 110; inspected the zh consent dialog and the en stale-hint Card;
   - default-off smoke **without** `--no-claude-spawn`: 0 new claude.exe PIDs, 0 poll lines, reminder active, intro balloon shown once.
+- 2026-10-07: review pass 1 came back `changes` with 3 blockers.
+  - The default-off path was confirmed safe.
+  - B1: the post-check could be skipped through a throwing read or a cancel mid-spawn.
+  - B2: the intro balloon wasn't gated by the reminder condition.
+  - B3: claims were overstated.
+  - The tech-lead fixed the docs (settings v2 heading, consent rule, the polling-on no-data copy, the `{minutes}` consent copy).
+  - Looped back to the coder: B1, B2, 5 non-blockers and 3 of the separate items (no-data copy, account switch, Probe). Also "don't kill an in-flight spawn" (separate #3).
 
 ## State
 
@@ -50,3 +57,13 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
 - 2026-10-06, error: the installed v1 0.1.0 with polling on by default ran one `/usage` spawn. During it, `.credentials.json` was rewritten and the standalone CLI ended signed out. Probable upstream cause: #95822.
   - The App also hid Claude when no Snapshot existed, so the user saw "no Claude Code".
   - Root process cause: the soak (2.5 h with fresh tokens) didn't cover token expiry. Resolved by ticket 020.
+- **What**:
+  - Separate items #1 (no-data copy while polling is on), #2 (account switch), #3 (don't kill an in-flight spawn on cancel) and #4 (Probe) are fixed in this round rather than deferred.
+  - #5 (is `claude auth status` local with an expired token?) is a measurement to take after Walter's next `/login`, once the token is in a known state.
+  - **Why**: #1–#4 are in scope and touch the safety path. #5 can't be measured while the CLI is signed out.
+  - **Evidence**: review pass 1, separate-issue items 1–5.
+  - **Alternatives rejected**: deferring #3 (killing the CLI mid-refresh is a plausible logout cause).
+- **What**: `polling: true` requires `pollingConsentAt`. A hand edit without consent is reset to false, with a WARN.
+  - **Why**: consent must not be bypassable.
+  - **Evidence**: review non-blocker 3.
+  - **Alternatives rejected**: documenting a file edit as consent.
