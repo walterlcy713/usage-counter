@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows.Threading;
+using QuotaBot.App.Localization;
 using QuotaBot.Core.Claude;
 using QuotaBot.Core.Codex;
 using QuotaBot.Core.Settings;
@@ -9,9 +10,11 @@ using QuotaBot.Core.Usage;
 namespace QuotaBot.App.Services;
 
 /// <summary>
-/// Wires the Core sources to the <see cref="UsageTracker"/>: Codex via <see cref="CodexSource"/>,
-/// Claude via <see cref="ClaudePollLoop"/> over <see cref="ClaudeUsagePoller"/> (or Claude Code's
-/// cache alone with <c>--no-claude-spawn</c>). All tracker access happens on the UI thread.
+/// Wires the Core sources to the <see cref="UsageTracker"/>: Codex via <see cref="CodexSource"/>; Claude via
+/// Claude Code's cache, always (startup, watcher debounced 2 s, 5-minute fallback, off the UI thread), plus
+/// <see cref="ClaudePollLoop"/> over <see cref="ClaudeUsagePoller"/> only while opt-in polling is on
+/// (decision 020; <c>--no-claude-spawn</c> replaces the poll with a cache read). All tracker access
+/// happens on the UI thread.
 /// </summary>
 public sealed class UsageHub : IDisposable
 {
@@ -29,19 +32,31 @@ public sealed class UsageHub : IDisposable
     private (bool Polling, int Minutes, string? ConfigDir)? _claudeConfig;
     private string? _stateFile;
     private FileSystemWatcher? _stateWatcher;
+    private Timer? _cacheDebounce;
+    private Timer? _cacheFallback;
+    private int _cacheGeneration;
+    private int _cacheStartupPending;
+    private bool _cacheReadLogged;
     private bool _claudeConnected;
     private bool _claudeLoggedOut;
-    private bool _claudeCliFound;
+    private bool _claudeCliPaused;
     private string? _claudeAccount;
     private UsageCommandOutcome? _claudeLastOutcome;
+    private readonly IToastSink _toast;
+    private volatile bool _disposed;
+
+    private static readonly TimeSpan CacheDebounce = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan CacheFallbackEvery = TimeSpan.FromMinutes(5);
 
     private readonly Dictionary<Provider, string?> _notConnectedReason = [];
 
-    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn)
+    /// <param name="toast">For the polling auto-disable toast, shown whatever <c>alerts.toast</c> says.</param>
+    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast)
     {
         _dispatcher = dispatcher;
         _settings = settings;
         _noClaudeSpawn = noClaudeSpawn;
+        _toast = toast;
         Tracker = new UsageTracker(settings.Current.Alerts.ThresholdPercent);
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Tick(), dispatcher);
     }
@@ -112,14 +127,23 @@ public sealed class UsageHub : IDisposable
 
     // ---------------- Claude ----------------
 
+    /// <summary>When the Claude Snapshot shown was observed; null when there is none.</summary>
+    public DateTimeOffset? ClaudeObservedAt =>
+        Tracker.Views(DateTimeOffset.Now, [Provider.ClaudeCode]).FirstOrDefault()?.ObservedAt;
+
+    /// <summary>The polling notice for the Card (bubble-copy §4 key), or null.</summary>
+    public string? ClaudeNoticeKey { get; private set; }
+
     private void ConfigureClaude(AppSettings s)
     {
         var config = (s.Providers.ClaudeCode.Polling, s.Advanced.ClaudePollMinutes, s.Advanced.ClaudeConfigDir);
-        if (_claudeConfig == config)
+        if (_claudeConfig == config && !_claudeCliPaused)
             return;
+        var wasPolling = _claudeConfig?.Polling == true;
         _claudeConfig = config;
+        _claudeCliPaused = false;
 
-        StopClaude();
+        StopClaudeLoop();
         var stateFile = ClaudePaths.GlobalStateFile(config.ClaudeConfigDir);
         if (stateFile != _stateFile)
         {
@@ -129,19 +153,31 @@ public sealed class UsageHub : IDisposable
             if (_claudeLastOutcome != UsageCommandOutcome.SentToModel)
                 _claudeLastOutcome = null;
             Tracker.Forget(Provider.ClaudeCode);
+            _stateFile = stateFile;
+            StartCacheSource(stateFile);
         }
-        _stateFile = stateFile;
-        _claudeCliFound = _noClaudeSpawn || ClaudePaths.FindCli() is not null;
+
+        // Turning polling on clears every notice; turning it off keeps only the auto-disabled one.
+        if (config.Polling && !wasPolling)
+            ClaudeNoticeKey = null;
+        else if (!config.Polling && ClaudeNoticeKey != "ClaudePollingAutoDisabled")
+            ClaudeNoticeKey = null;
+        if (!config.Polling)
+            _claudeLoggedOut = false;
 
         if (!config.Polling || _claudeLastOutcome == UsageCommandOutcome.SentToModel)
         {
+            Log.Info(config.Polling
+                ? "claude polling stays off for this session after an unexpected model call"
+                : "claude usage polling is off: cache only, no process is spawned");
             UpdateClaudeConnected();
             return;
         }
 
         var interval = TimeSpan.FromMinutes(config.ClaudePollMinutes);
-        var poller = new ClaudeUsagePoller(stateFile,
-            new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20), config.ClaudeConfigDir), interval);
+        var configDir = config.ClaudeConfigDir;
+        var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20), configDir);
+        var poller = new ClaudeUsagePoller(stateFile, command, interval, configDir);
         var timer = new PeriodicTimer(interval);
         var cts = _claudeCts = new CancellationTokenSource();
         var loop = _claudeLoop = new ClaudePollLoop(
@@ -165,8 +201,7 @@ public sealed class UsageHub : IDisposable
             UpdateClaudeConnected();
             Updated?.Invoke();
         };
-        WatchStateFile(stateFile, loop);
-        Log.Info($"claude polling started: state={stateFile} every={config.ClaudePollMinutes}m spawn={!_noClaudeSpawn} cli={_claudeCliFound}");
+        Log.Info($"claude polling started: state={stateFile} every={config.ClaudePollMinutes}m spawn={!_noClaudeSpawn} cli={ClaudePaths.FindCli() is not null}");
         _ = RunLoopAsync(loop, timer, cts.Token);
     }
 
@@ -194,18 +229,26 @@ public sealed class UsageHub : IDisposable
             : new PollReport(PollDecision.UsedCache, DateTimeOffset.Now - state.Cached?.ObservedAt, null, state.Cached);
     }
 
-    private void StopClaude()
+    private void StopClaudeLoop()
     {
         _claudeCts?.Cancel();
         _claudeCts?.Dispose();
         _claudeCts = null;
         _claudeLoop = null;
-        _stateWatcher?.Dispose();
-        _stateWatcher = null;
     }
 
-    private void WatchStateFile(string stateFile, ClaudePollLoop loop)
+    // ---- the cache source (always on): startup, state-file watcher (debounced 2 s), 5-minute fallback ----
+
+    private void StartCacheSource(string stateFile)
     {
+        StopCacheSource();
+        var generation = ++_cacheGeneration;
+        _cacheDebounce = new Timer(_ => ReadCache(stateFile, generation, "change"));
+        // The first tick is the startup read; then every 5 minutes as a fallback for missed watcher events.
+        _cacheStartupPending = 1;
+        _cacheFallback = new Timer(_ => ReadCache(stateFile, generation,
+            Interlocked.Exchange(ref _cacheStartupPending, 0) == 1 ? "startup" : "fallback"), null, TimeSpan.Zero, CacheFallbackEvery);
+
         var dir = Path.GetDirectoryName(stateFile);
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
             return;
@@ -215,9 +258,15 @@ public sealed class UsageHub : IDisposable
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             };
-            _stateWatcher.Changed += (_, _) => loop.StateFileChanged();
-            _stateWatcher.Created += (_, _) => loop.StateFileChanged();
-            _stateWatcher.Renamed += (_, _) => loop.StateFileChanged();
+            var debounce = _cacheDebounce;
+            void OnChange()
+            {
+                try { debounce.Change(CacheDebounce, Timeout.InfiniteTimeSpan); } catch (ObjectDisposedException) { }
+                _claudeLoop?.StateFileChanged();
+            }
+            _stateWatcher.Changed += (_, _) => OnChange();
+            _stateWatcher.Created += (_, _) => OnChange();
+            _stateWatcher.Renamed += (_, _) => OnChange();
             _stateWatcher.EnableRaisingEvents = true;
         }
         catch (Exception e) when (e is IOException or ArgumentException)
@@ -226,31 +275,97 @@ public sealed class UsageHub : IDisposable
         }
     }
 
+    private void StopCacheSource()
+    {
+        _stateWatcher?.Dispose();
+        _stateWatcher = null;
+        _cacheDebounce?.Dispose();
+        _cacheDebounce = null;
+        _cacheFallback?.Dispose();
+        _cacheFallback = null;
+    }
+
+    /// <summary>Runs on a pool thread (timer callback); the result is applied on the UI thread.</summary>
+    private void ReadCache(string stateFile, int generation, string why)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var state = ClaudeUsageCache.TryRead(stateFile);
+        stopwatch.Stop();
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (generation == _cacheGeneration && !_disposed)
+                OnClaudeCacheRead(state, why, stopwatch.Elapsed);
+        });
+    }
+
+    private void OnClaudeCacheRead(ClaudeUsageCacheState? state, string why, TimeSpan duration)
+    {
+        var seconds = duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture);
+        if (state is null)
+        {
+            Log.Debug($"claude cache read ({why}): unreadable right now, seconds={seconds}");
+            return;
+        }
+
+        var accountChanged = state.AccountUuid != _claudeAccount;
+        _claudeAccount = state.AccountUuid;
+        UpdateClaudeConnected();
+        var apply = _claudeConnected && state.Cached is { } cached
+            && (ClaudeObservedAt is not { } shown || cached.ObservedAt > shown);
+        // Claude Code rewrites its state file often; only reads that change something are logged at INFO.
+        var message = $"claude cache read ({why}): decision={(apply ? "applied" : "unchanged")} seconds={seconds} " +
+            $"loggedIn={state.AccountUuid is not null} snapshot={Describe(state.Cached)}";
+        if (apply || accountChanged || why == "startup" || !_cacheReadLogged)
+            Log.Info(message);
+        else
+            Log.Debug(message);
+        _cacheReadLogged = true;
+
+        if (apply)
+            ApplySnapshot(state.Cached!);
+        else
+            Updated?.Invoke();
+    }
+
     private void OnClaudePolled(PollReport report, string? account, TimeSpan duration)
     {
         var outcome = report.Command?.Outcome;
         Log.Info($"claude poll: decision={report.Decision} outcome={outcome?.ToString() ?? "-"} " +
+            $"auth={report.AuthBefore?.ToString() ?? "-"}->{report.AuthAfter?.ToString() ?? "-"} " +
             $"seconds={duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} " +
             $"loggedIn={account is not null} snapshot={Describe(report.Snapshot)}");
 
         _claudeAccount = account;
         if (outcome is { } o)
-        {
-            _claudeCliFound = o != UsageCommandOutcome.CliNotFound;
             _claudeLastOutcome = o;
-        }
+        ClaudeNoticeKey = ClaudePollingSafety.NoticeKeyFor(report.Decision, outcome);
 
-        switch (outcome)
+        switch (report.Decision, outcome)
         {
-            case UsageCommandOutcome.LoggedOut:
+            case (PollDecision.CliSignedOut, _):
+                Log.Warn("claude auth status: the CLI is not signed in; /usage not run, checking again next interval");
+                break;
+            case (PollDecision.AuthUnknown, _):
+                Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run this interval");
+                break;
+            case (_, UsageCommandOutcome.LoggedOut):
                 _claudeLoggedOut = true;
                 Emit(Tracker.ReportLoggedOut(Provider.ClaudeCode));
                 Log.Info("claude logged out; polling paused until Claude Code's state file changes");
                 break;
-            case UsageCommandOutcome.SentToModel:
+            case (_, UsageCommandOutcome.SentToModel):
                 Log.Error($"claude /usage was sent to the model ({report.Command!.Detail}); polling disabled for this session");
                 break;
-            case not null:
+            case (_, UsageCommandOutcome.CliNotFound):
+                _claudeCliPaused = true;
+                Log.Warn("claude CLI not found; polling paused until settings change (the cache source keeps working)");
+                break;
+            case (_, UsageCommandOutcome.SignedOutDuringPoll):
+                Log.Error($"claude CLI was signed out during a /usage poll (auth status signed in -> signed out; {report.Command!.Detail}); " +
+                    "Claude usage polling turned off and consent cleared");
+                ClaudePollingSafety.AutoDisable(_settings.Update, _toast, Loc.Instance);
+                break;
+            case (_, not null):
                 _claudeLoggedOut = false;
                 break;
         }
@@ -258,16 +373,16 @@ public sealed class UsageHub : IDisposable
             _claudeLoggedOut = false;
 
         UpdateClaudeConnected();
-        if (report.Snapshot is not null && _claudeConnected)
-            ApplySnapshot(report.Snapshot);
+        if (report.Snapshot is { } snapshot && _claudeConnected
+            && (ClaudeObservedAt is not { } shown || snapshot.ObservedAt > shown))
+            ApplySnapshot(snapshot);
         else
             Updated?.Invoke();
     }
 
     private void UpdateClaudeConnected()
     {
-        var (connected, reason) = ClaudeConnection.Decide(_claudeCliFound, _claudeAccount,
-            _settings.Current.Providers.ClaudeCode.Polling, _claudeLastOutcome);
+        var (connected, reason) = ClaudeConnection.Decide(_claudeAccount);
         if (_claudeConnected && !connected)
             _claudeLoggedOut = false;
         _claudeConnected = connected;
@@ -311,8 +426,10 @@ public sealed class UsageHub : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _tick.Stop();
-        StopClaude();
+        StopClaudeLoop();
+        StopCacheSource();
         _codex?.Dispose();
     }
 }

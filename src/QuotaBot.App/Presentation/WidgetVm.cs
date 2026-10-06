@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using QuotaBot.Core.Settings;
 
@@ -14,6 +15,15 @@ public abstract class ObservableObject : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     protected void RaiseAll() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+}
+
+public sealed class RelayCommand(Action execute) : ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+
+    public bool CanExecute(object? parameter) => true;
+
+    public void Execute(object? parameter) => execute();
 }
 
 /// <summary>Everything the panel shows: Providers, the View, theme brushes and the Robot size.</summary>
@@ -43,6 +53,9 @@ public sealed class WidgetVm : ObservableObject
     public Visibility CardVisibility => Show(View == View.Card);
     public Visibility RobotVisibility => Show(View == View.Robot);
     public Visibility NotConnectedVisibility => Show(View != View.Robot && Providers.Count == 0);
+
+    /// <summary>The Card's "Turn on polling…" link: opens the consent dialog.</summary>
+    public ICommand? TurnOnPollingCommand { get; set; }
 
     public void Set(IReadOnlyList<ProviderVm> providers, View view, bool dark, int opacity, string notConnectedText,
         double robotSize)

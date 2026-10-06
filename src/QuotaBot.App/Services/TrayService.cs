@@ -19,11 +19,17 @@ public sealed class TrayService : IDisposable
     private readonly Action _exit;
     private readonly UpdateService _updates;
     private readonly TaskbarIcon _icon;
+    private readonly Action _requestPollingOn;
 
+    /// <summary>A tray balloon (the first-run polling intro).</summary>
+    public void ShowBalloon(string message) => _icon.ShowNotification("QuotaBot", message);
+
+    /// <param name="requestPollingOn">Shows the polling consent dialog and applies its answer.</param>
     public TrayService(SettingsService settings, StartupShortcut startup, UpdateService updates, Func<bool> isWidgetVisible,
-        Action<bool> setWidgetVisible, Action exit)
+        Action<bool> setWidgetVisible, Action exit, Action requestPollingOn)
     {
         _settings = settings;
+        _requestPollingOn = requestPollingOn;
         _updates = updates;
         _startup = startup;
         _isWidgetVisible = isWidgetVisible;
@@ -60,7 +66,20 @@ public sealed class TrayService : IDisposable
             Check(loc["ProviderClaudeCode"], s.Providers.ClaudeCode.Visible, v => _settings.Update(x => x.Providers.ClaudeCode.Visible = v)),
             Check(loc["ProviderCodex"], s.Providers.Codex.Visible, v => _settings.Update(x => x.Providers.Codex.Visible = v))));
 
-        menu.Items.Add(Check(loc["ClaudePolling"], s.Providers.ClaudeCode.Polling, v => _settings.Update(x => x.Providers.ClaudeCode.Polling = v)));
+        // Turning polling on goes through the consent dialog; turning it off is immediate (decision 020).
+        menu.Items.Add(Check(loc["ClaudePolling"], s.Providers.ClaudeCode.Polling, on =>
+        {
+            if (on)
+            {
+                _requestPollingOn();
+                Rebuild(); // Cancel leaves the checkmark off
+            }
+            else
+            {
+                PollingConsent.TurnOff(_settings.Update);
+                Log.Info("claude usage polling turned off from the tray");
+            }
+        }));
         menu.Items.Add(new MenuItem { Header = loc["PollingNote"], IsEnabled = false, FontSize = 11 });
 
         menu.Items.Add(Check(loc["AlwaysOnTop"], s.AlwaysOnTop, v => _settings.Update(x => x.AlwaysOnTop = v)));

@@ -42,12 +42,12 @@ public sealed class ClaudeSafetyTests : IDisposable
         Assert.Equal(expected, ClaudeAuthStatus.Parse(exitCode, stdout));
 
     [Fact]
-    public void Auth_status_timeout_and_missing_cli_are_unknown()
+    public async Task Auth_status_timeout_and_missing_cli_are_unknown()
     {
         Assert.Equal(AuthState.Unknown, ClaudeAuthStatus.Parse(null, """{"loggedIn": true}"""));
         var missing = Path.Combine(_dir, "no-such-claude.exe");
         Assert.Equal(AuthState.Unknown,
-            ClaudeAuthStatus.CheckAsync(missing, null, TimeSpan.FromSeconds(1), CancellationToken.None).GetAwaiter().GetResult());
+            await ClaudeAuthStatus.CheckAsync(missing, null, TimeSpan.FromSeconds(1), CancellationToken.None));
     }
 
     // ---------------- poller ----------------

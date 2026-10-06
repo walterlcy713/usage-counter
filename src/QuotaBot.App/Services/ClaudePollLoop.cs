@@ -6,20 +6,12 @@ namespace QuotaBot.App.Services;
 /// <summary>Is Claude Code Connected (spec §3.2)?</summary>
 public static class ClaudeConnection
 {
-    /// <param name="lastOutcome">The last <c>/usage</c> outcome; pass SentToModel for the rest of the session once seen.</param>
-    public static (bool Connected, string? Reason) Decide(bool cliFound, string? accountUuid, bool pollingOn, UsageCommandOutcome? lastOutcome)
-    {
-        if (lastOutcome == UsageCommandOutcome.SentToModel)
-            return (false, "disabled after unexpected model call");
-        if (!pollingOn)
-            return (false, "Claude usage polling is off");
-        if (!cliFound || lastOutcome == UsageCommandOutcome.CliNotFound)
-            return (false, "claude CLI not found");
-        if (accountUuid is null)
-            return (false, "not logged in");
-        // A LoggedOut outcome with the account still present stays Connected, so the Card can show the notice.
-        return (true, null);
-    }
+    /// <summary>
+    /// Connected iff the global state file has an OAuth account (decision 020). Polling, the CLI and the
+    /// last <c>/usage</c> outcome no longer matter: the cache source works without them.
+    /// </summary>
+    public static (bool Connected, string? Reason) Decide(string? accountUuid) =>
+        accountUuid is null ? (false, "not logged in") : (true, null);
 }
 
 /// <summary>
@@ -89,7 +81,8 @@ internal sealed class ClaudePollLoop(
                 Polled?.Invoke(report, account, stopwatch.Elapsed);
                 if (wasLoggedOut && !LoggedOut)
                     Resumed?.Invoke();
-                if (outcome == UsageCommandOutcome.SentToModel)
+                // SentToModel and SignedOutDuringPoll end polling; CliNotFound pauses it until settings change.
+                if (outcome is UsageCommandOutcome.SentToModel or UsageCommandOutcome.SignedOutDuringPoll or UsageCommandOutcome.CliNotFound)
                     return;
 
                 if (LoggedOut && await WaitForLoginAsync(ct))

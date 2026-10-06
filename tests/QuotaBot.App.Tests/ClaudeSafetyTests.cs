@@ -1,0 +1,301 @@
+using QuotaBot.App.Localization;
+using QuotaBot.App.Presentation;
+using QuotaBot.App.Services;
+using QuotaBot.Core.Claude;
+using QuotaBot.Core.Settings;
+using QuotaBot.Core.Tracking;
+using QuotaBot.Core.Usage;
+
+namespace QuotaBot.App.Tests;
+
+/// <summary>Decision 020 in the App: Connected, reminders, consent, auto-disable and the Claude hint in the views.</summary>
+public sealed class ClaudeSafetyTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 10, 7, 12, 0, 0, TimeSpan.FromHours(8));
+
+    private static Loc MakeLoc(string language)
+    {
+        var loc = new Loc();
+        loc.SetLanguage(language);
+        return loc;
+    }
+
+    private static readonly Loc En = MakeLoc("en");
+
+    private sealed class Store
+    {
+        public AppSettings Settings = new();
+        public int Updates;
+
+        public void Update(Action<AppSettings> mutate)
+        {
+            Updates++;
+            mutate(Settings);
+        }
+    }
+
+    // ---------------- Connected ----------------
+
+    [Fact]
+    public void Account_present_is_connected_whatever_polling_and_the_cli()
+    {
+        Assert.Equal((true, null), ClaudeConnection.Decide("u1"));
+        Assert.Equal((false, "not logged in"), ClaudeConnection.Decide(null));
+    }
+
+    // ---------------- reminders ----------------
+
+    [Theory]
+    [InlineData(false, 61, true)]
+    [InlineData(false, 60, false)]
+    [InlineData(false, 5, false)]
+    [InlineData(true, 300, false)]
+    public void Reminder_needs_polling_off_and_a_snapshot_older_than_60_minutes(bool polling, int ageMinutes, bool expected)
+    {
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = polling;
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
+
+        Assert.Equal(expected, reminders.Active(Now.AddMinutes(-ageMinutes)));
+    }
+
+    [Fact]
+    public void Reminder_is_active_without_a_snapshot_only_while_polling_is_off()
+    {
+        var store = new Store();
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
+        Assert.True(reminders.Active(null));
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        Assert.False(reminders.Active(null));
+    }
+
+    [Fact]
+    public void Robot_hint_is_taken_at_most_once_per_24_hours_and_persisted()
+    {
+        var store = new Store();
+        var now = Now;
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => now);
+        var stale = Now.AddHours(-5);
+
+        Assert.True(reminders.TryTakeRobotHint(stale));
+        Assert.Equal(Now, store.Settings.Hints.LastPollingHintAt);
+        Assert.False(reminders.TryTakeRobotHint(stale));
+        now = Now.AddHours(23).AddMinutes(59);
+        Assert.False(reminders.TryTakeRobotHint(stale));
+
+        // A restart reads the persisted time, so it still waits.
+        var restarted = new ClaudeReminders(() => store.Settings, store.Update, () => now);
+        Assert.False(restarted.TryTakeRobotHint(stale));
+
+        now = Now.AddHours(24);
+        Assert.True(restarted.TryTakeRobotHint(stale));
+        Assert.Equal(now, store.Settings.Hints.LastPollingHintAt);
+        Assert.Equal(2, store.Updates);
+    }
+
+    [Fact]
+    public void Robot_hint_is_not_taken_when_the_reminder_is_inactive()
+    {
+        var store = new Store();
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
+        Assert.False(reminders.TryTakeRobotHint(Now.AddMinutes(-10)));
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        Assert.False(reminders.TryTakeRobotHint(null));
+        Assert.Equal(0, store.Updates);
+    }
+
+    [Fact]
+    public void Intro_is_taken_once_and_only_when_claude_is_connected()
+    {
+        var store = new Store();
+        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
+
+        Assert.False(reminders.TryTakeIntro(claudeConnected: false));
+        Assert.True(reminders.TryTakeIntro(claudeConnected: true));
+        Assert.True(store.Settings.Hints.PollingIntroShown);
+        Assert.False(reminders.TryTakeIntro(claudeConnected: true));
+        Assert.Equal(1, store.Updates);
+    }
+
+    // ---------------- consent ----------------
+
+    [Fact]
+    public void Consent_cancel_leaves_polling_off()
+    {
+        var store = new Store();
+        PollingConsent.Apply(accepted: false, store.Update, Now);
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Null(store.Settings.Providers.ClaudeCode.PollingConsentAt);
+    }
+
+    [Fact]
+    public void Consent_turn_on_sets_polling_and_the_consent_time()
+    {
+        var store = new Store();
+        PollingConsent.Apply(accepted: true, store.Update, Now);
+        Assert.True(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Equal(Now, store.Settings.Providers.ClaudeCode.PollingConsentAt);
+    }
+
+    [Fact]
+    public void Turning_polling_off_is_immediate()
+    {
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        PollingConsent.TurnOff(store.Update);
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+    }
+
+    // ---------------- auto-disable ----------------
+
+    private sealed class FakeToast : IToastSink
+    {
+        public List<string> Shown = [];
+        public bool Show(string body)
+        {
+            Shown.Add(body);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void Auto_disable_turns_polling_off_clears_consent_and_toasts_even_with_toasts_off()
+    {
+        var store = new Store();
+        store.Settings.Providers.ClaudeCode.Polling = true;
+        store.Settings.Providers.ClaudeCode.PollingConsentAt = Now.AddDays(-1);
+        store.Settings.Alerts.Toast = false;
+        var toast = new FakeToast();
+
+        ClaudePollingSafety.AutoDisable(store.Update, toast, En);
+
+        Assert.False(store.Settings.Providers.ClaudeCode.Polling);
+        Assert.Null(store.Settings.Providers.ClaudeCode.PollingConsentAt);
+        Assert.Equal([En["ClaudePollingAutoDisabled"]], toast.Shown);
+    }
+
+    [Theory]
+    [InlineData(UsageCommandOutcome.SignedOutDuringPoll, "ClaudePollingAutoDisabled")]
+    [InlineData(UsageCommandOutcome.CliNotFound, "ClaudeCliNotFoundNotice")]
+    public void Notice_for_command_outcomes(UsageCommandOutcome outcome, string key) =>
+        Assert.Equal(key, ClaudePollingSafety.NoticeKeyFor(PollDecision.RanCommand, outcome));
+
+    [Fact]
+    public void Notice_for_decisions()
+    {
+        Assert.Equal("ClaudeCliSignedOutNotice", ClaudePollingSafety.NoticeKeyFor(PollDecision.CliSignedOut, null));
+        Assert.Null(ClaudePollingSafety.NoticeKeyFor(PollDecision.RanCommand, UsageCommandOutcome.Ok));
+        Assert.Null(ClaudePollingSafety.NoticeKeyFor(PollDecision.UsedCache, null));
+        Assert.Null(ClaudePollingSafety.NoticeKeyFor(PollDecision.AuthUnknown, null));
+    }
+
+    // ---------------- loop ----------------
+
+    private static PollReport Ran(UsageCommandOutcome outcome) =>
+        new(PollDecision.RanCommand, null, new UsageCommandResult(outcome, 0, TimeSpan.Zero, [], null), null);
+
+    private static ClaudePollLoop Loop(Func<CancellationToken, Task<PollReport>> poll, Func<CancellationToken, Task<bool>> wait) =>
+        new(poll, () => new ClaudeUsageCacheState("u1", null), wait, () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+
+    [Theory]
+    [InlineData(UsageCommandOutcome.CliNotFound)]
+    [InlineData(UsageCommandOutcome.SignedOutDuringPoll)]
+    public async Task Cli_not_found_and_signed_out_during_poll_stop_the_loop(UsageCommandOutcome outcome)
+    {
+        var count = 0;
+        var loop = Loop(_ => Task.FromResult(Ran(outcome)), _ => Task.FromResult(true));
+        loop.Polled += (_, _, _) => count++;
+
+        await loop.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task Cli_signed_out_retries_at_the_next_interval()
+    {
+        var count = 0;
+        var waits = 0;
+        var loop = Loop(_ => Task.FromResult(new PollReport(PollDecision.CliSignedOut, null, null, null, AuthState.SignedOut)),
+            _ => Task.FromResult(++waits < 3));
+        loop.Polled += (_, _, _) => count++;
+
+        await loop.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, count);
+        Assert.False(loop.LoggedOut);
+    }
+
+    // ---------------- views ----------------
+
+    private static IReadOnlyList<ProviderView> ClaudeViews(TimeSpan age)
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.ClaudeCode, Now - age, SnapshotSource.ClaudeUsageCache,
+            [new Window("five_hour", 22, Now.AddHours(2), 300)]), Now - age);
+        return tracker.Views(Now, [Provider.ClaudeCode]);
+    }
+
+    [Fact]
+    public void Stale_claude_gets_the_hint_line_link_and_strip_marker()
+    {
+        var vm = ProviderVm.Build(En, ClaudeViews(TimeSpan.FromHours(5)), Now,
+            claude: new ClaudeExtras(Shown: true, Remind: true, NoticeKey: null)).Single();
+
+        Assert.Equal(En["ClaudeStaleHint"], vm.Hint);
+        Assert.True(vm.HasHint);
+        Assert.Equal(En["PollingLink"], vm.HintLink);
+        Assert.True(vm.HasStrip);
+        Assert.False(vm.LoggedOut);
+    }
+
+    [Fact]
+    public void Fresh_claude_or_polling_on_gets_no_hint()
+    {
+        var vm = ProviderVm.Build(En, ClaudeViews(TimeSpan.FromMinutes(5)), Now,
+            claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: null)).Single();
+
+        Assert.False(vm.HasHint);
+        Assert.Equal("", vm.Hint);
+    }
+
+    [Fact]
+    public void Connected_claude_without_snapshot_gets_the_no_data_block()
+    {
+        var vm = ProviderVm.Build(En, [], Now, claude: new ClaudeExtras(Shown: true, Remind: true, NoticeKey: null)).Single();
+
+        Assert.Equal("Claude", vm.Name);
+        Assert.Equal(En["ClaudeNoDataNotice"], vm.Hint);
+        Assert.True(vm.HasHint);
+        Assert.False(vm.HasStrip);
+        Assert.Empty(vm.Windows);
+        Assert.Equal("/usage", vm.StripLine2);
+    }
+
+    [Fact]
+    public void Hidden_claude_gets_no_block()
+    {
+        Assert.Empty(ProviderVm.Build(En, [], Now, claude: new ClaudeExtras(Shown: false, Remind: true, NoticeKey: null)));
+    }
+
+    [Fact]
+    public void Polling_notice_is_shown_as_the_notice_line()
+    {
+        var vm = ProviderVm.Build(En, ClaudeViews(TimeSpan.FromMinutes(20)), Now,
+            claude: new ClaudeExtras(Shown: true, Remind: false, NoticeKey: "ClaudeCliSignedOutNotice")).Single();
+
+        Assert.True(vm.LoggedOut);
+        Assert.Equal(En["ClaudeCliSignedOutNotice"], vm.LoggedOutText);
+    }
+
+    // ---------------- Robot reminder Bubble ----------------
+
+    [Fact]
+    public void Robot_polling_hint_bubble_names_the_age()
+    {
+        var engine = new BubbleEngine(En, () => Now, new Random(1));
+        var bubble = engine.PollingHint(Now.AddHours(-5));
+        Assert.Equal(En.Format("BubblePollingHint", Format.Duration(En, TimeSpan.FromHours(5), compact: false)), bubble.Text);
+        Assert.Contains("5h", bubble.Text);
+
+        Assert.Equal(En["ClaudeNoDataNotice"], engine.PollingHint(null).Text);
+    }
+}

@@ -43,6 +43,18 @@ public sealed class ClaudeUsagePoller(
     TimeSpan maxCacheAge,
     Func<bool> cliAvailable)
 {
+    /// <summary>The real thing: <paramref name="command"/> guarded by the real <c>claude auth status</c>.</summary>
+    public ClaudeUsagePoller(string stateFile, ClaudeUsageCommand command, TimeSpan maxCacheAge, string? configDirOverride = null)
+        : this(stateFile,
+            command.RunAsync,
+            ct => ClaudePaths.FindCli() is { } cli
+                ? ClaudeAuthStatus.CheckAsync(cli, configDirOverride, ClaudeAuthStatus.DefaultTimeout, ct)
+                : Task.FromResult(AuthState.Unknown),
+            maxCacheAge,
+            () => ClaudePaths.FindCli() is not null)
+    {
+    }
+
     public async Task<PollReport> PollAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var before = ClaudeUsageCache.Read(stateFile);

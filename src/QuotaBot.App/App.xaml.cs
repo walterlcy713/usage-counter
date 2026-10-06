@@ -58,6 +58,11 @@ public partial class App : Application
     private RobotController? _robot;
     private AlertService? _alerts;
     private BubbleEngine? _bubbles;
+    private ClaudeReminders? _reminders;
+    private bool _introDue;
+    private bool? _lastRemind;
+    private bool _consentOpen;
+    private static readonly TimeSpan IntroDelay = TimeSpan.FromSeconds(5);
     private string? _appliedLanguage;
     private volatile bool _shuttingDown;
     private bool _started;
@@ -119,7 +124,9 @@ public partial class App : Application
 
         _theme = new ThemeService();
         _theme.SystemThemeChanged += () => Dispatcher.BeginInvoke(Refresh);
-        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn);
+        _reminders = new ClaudeReminders(() => _settings.Current, _settings.Update, () => DateTimeOffset.Now);
+        _vm.TurnOnPollingCommand = new RelayCommand(RequestPollingOn);
+        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn, new ToastService());
         _hub.Updated += Refresh;
         _hub.EventsRaised += OnUsageEvents;
 
@@ -134,7 +141,7 @@ public partial class App : Application
         _bubbles = new BubbleEngine(Loc.Instance, () => DateTimeOffset.Now, new Random());
         _robot = new RobotController(_widget.Panel.Robot, RobotSprites.LoadDefault(), _bubbles,
             () => _hub.Tracker.Mood(DateTimeOffset.Now, ShownProviders()), BubbleViews, ShownProviders, () => DateTimeOffset.Now,
-            verbose: _args.SmokeSeconds is not null);
+            verbose: _args.SmokeSeconds is not null, reminder: RobotPollingHint);
         _widget.Clicked += _robot.OnClicked;
         _alerts = new AlertService(() => _settings.Current.Alerts, new ToastService(), e => _bubbles.EventLine(e, AllViews()));
         ApplyBubbleInterval();
@@ -160,11 +167,26 @@ public partial class App : Application
                 _tray?.Rebuild();
         });
         _tray = new TrayService(_settings, new StartupShortcut(startupFolder, Environment.ProcessPath!, approvedKey), _updates,
-            () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"));
+            () => _widget.IsVisible, SetWidgetVisible, () => ShutdownApp("exit requested"), RequestPollingOn);
         Log.Info("tray created");
 
         _hub.Start();
         _updates.Start();
+
+        // The first-run intro balloon waits ~5 s, so the cache read has reported whether Claude is Connected.
+        var introTimer = new DispatcherTimer { Interval = IntroDelay };
+        introTimer.Tick += (_, _) =>
+        {
+            introTimer.Stop();
+            if (_settings.Current.Hints.PollingIntroShown)
+            {
+                Log.Info("polling intro balloon: already shown on an earlier run");
+                return;
+            }
+            _introDue = true;
+            TryShowPollingIntro();
+        };
+        introTimer.Start();
 
         if (_args.SmokeSeconds is { } smoke)
         {
@@ -236,14 +258,79 @@ public partial class App : Application
         var s = _settings.Current;
         var now = DateTimeOffset.Now;
         var shown = ProviderVm.Shown(s, _hub.IsConnected);
+        var claudeShown = shown.Contains(Provider.ClaudeCode);
+        var remind = claudeShown && _reminders!.Active(_hub.ClaudeObservedAt);
+        LogReminderChange(remind, claudeShown);
         var providers = ProviderVm.Build(Loc.Instance, _hub.Tracker.Views(now, shown), now,
-            noticeOnly: shown.Where(_hub.IsLoggedOut).ToList());
+            noticeOnly: shown.Where(_hub.IsLoggedOut).ToList(),
+            claude: new ClaudeExtras(claudeShown, remind, _hub.ClaudeNoticeKey));
         var dpi = _widget?.DpiScale ?? 1.0;
         var view = CurrentView();
         _vm.Set(providers, view, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"],
             Placement.RobotDip(s.Robot.Scale, dpi));
         _robot?.OnUpdated();
         UpdateRobotActive();
+        TryShowPollingIntro();
+    }
+
+    // ---------------- Claude usage polling: consent and reminders (decision 020) ----------------
+
+    /// <summary>The tray item or the Card link: show the consent dialog; only "Turn on" enables polling.</summary>
+    private void RequestPollingOn()
+    {
+        if (_settings is null || _shuttingDown || _consentOpen || _settings.Current.Providers.ClaudeCode.Polling)
+            return;
+        _consentOpen = true;
+        try
+        {
+            var dialog = new PollingConsentWindow(Loc.Instance, ThemeService.IsDark(_settings.Current.Theme));
+            if (_widget is { IsLoaded: true })
+                dialog.Owner = _widget;
+            var accepted = dialog.ShowDialog() == true;
+            Log.Info($"claude usage polling consent: {(accepted ? "turn on" : "cancel")}");
+            PollingConsent.Apply(accepted, _settings.Update, DateTimeOffset.Now);
+        }
+        finally
+        {
+            _consentOpen = false;
+        }
+        _tray?.Rebuild();
+    }
+
+    private void LogReminderChange(bool remind, bool claudeShown)
+    {
+        if (_lastRemind == remind)
+            return;
+        _lastRemind = remind;
+        var observed = _hub?.ClaudeObservedAt;
+        var age = observed is { } at ? $"{(DateTimeOffset.Now - at).TotalMinutes:0} min" : "none";
+        Log.Info($"claude polling reminder: active={remind} (polling={_settings!.Current.Providers.ClaudeCode.Polling} " +
+            $"shown={claudeShown} snapshotAge={age})");
+    }
+
+    /// <summary>The Robot's reminder Bubble, at most once per 24 h (persisted in hints.lastPollingHintAt).</summary>
+    private Bubble? RobotPollingHint()
+    {
+        if (_hub is null || _reminders is null || _bubbles is null || !ShownProviders().Contains(Provider.ClaudeCode))
+            return null;
+        var observed = _hub.ClaudeObservedAt;
+        if (!_reminders.TryTakeRobotHint(observed))
+            return null;
+        Log.Info("claude polling reminder: robot hint bubble");
+        return _bubbles.PollingHint(observed);
+    }
+
+    /// <summary>The one-time first-run tray balloon, once Claude is Connected (persisted in hints.pollingIntroShown).</summary>
+    private void TryShowPollingIntro()
+    {
+        if (!_introDue || _hub is null || _tray is null || _reminders is null || _shuttingDown)
+            return;
+        if (!_reminders.TryTakeIntro(_hub.IsConnected(Provider.ClaudeCode)))
+            return;
+        _introDue = false;
+        var message = Loc.Instance["PollingIntroBalloon"];
+        _tray.ShowBalloon(message);
+        Log.Info($"polling intro balloon shown: {message}");
     }
 
     /// <summary>The settings View, unless <c>--view</c> overrides it for this run.</summary>
