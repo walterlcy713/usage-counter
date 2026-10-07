@@ -19,11 +19,12 @@ Contract: `.plan/quotabot-v1-r5-login-detect.md`. Driver: `/forge`. Delivery: br
   - B4: a parallel `.claude.json` watcher, and the ledger claimed it was consistent with the contract.
   The tech-lead fixed the spec and bubble-copy (the link text drops its ellipsis) and corrected the ledger. B1, B2, B4, the code-comment part of B3, N1–N3 and S1 (the same double-poll in the r2 logout pause) went back to the coder.
 - 2026-10-07: loop-back merged (f375fbc). Re-run: 0 warnings; Core 119/119, App 231/231; default-off smoke spawned 0 new claude.exe.
+- 2026-10-07: review pass 2 came back **clean**. Merged into `master`; the merged tree is identical to the reviewed tree. Packed 0.1.2: Setup 78.7 MB, plus a 149 KB delta from 0.1.1.
 
 ## State
 
 - In flight: none.
-- Next move: review pass 2, merge, pack 0.1.2.
+- Next move: done. Walter installs 0.1.2.
 
 ## Decisions made autonomously
 
