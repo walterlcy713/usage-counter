@@ -20,6 +20,9 @@ public static class ClaudeNoticeRules
         (false, _) when notice == "ClaudePollingPausedNotice" => null,
         _ => notice,
     };
+
+    /// <summary>A waiting-for-sign-in check said SignedIn: the "run /login" notice goes, any other stays.</summary>
+    public static string? OnSignedIn(string? notice) => notice == "ClaudeCliSignedOutNotice" ? null : notice;
 }
 
 /// <summary>What a Claude cache read does to the tracker.</summary>
@@ -244,15 +247,26 @@ public sealed class UsageHub : IDisposable
         var configDir = config.ClaudeConfigDir;
         var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20), configDir);
         var poller = new ClaudeUsagePoller(stateFile, command, interval, configDir, _inflightMarker);
-        var timer = new PeriodicTimer(interval);
         var cts = _claudeCts = new CancellationTokenSource();
         var loop = _claudeLoop = new ClaudePollLoop(
             ct => _noClaudeSpawn ? Task.Run(() => CacheOnly(stateFile), ct) : Task.Run(() => poller.PollAsync(DateTimeOffset.Now, ct), ct),
             () => ClaudeUsageCache.Read(stateFile),
-            ct => timer.WaitForNextTickAsync(ct).AsTask(),
+            interval,
             () => DateTimeOffset.Now,
             ClaudePollLoop.MinGap(interval),
-            (wait, ct) => Task.Delay(wait, ct));
+            (wait, ct) => Task.Delay(wait, ct),
+            // Off the UI thread: FindCli and Process.Start run inside the check.
+            _noClaudeSpawn ? null : ct => Task.Run(() => poller.CheckAuthAsync(ct), ct),
+            // Only the credentials file: the state file already reaches the loop through StateFileChanged.
+            () => new FileChangeSignal([(ClaudePaths.CredentialsFile(configDir), "credentials")]),
+            Log.Info);
+        loop.SignedIn += () =>
+        {
+            if (cts.IsCancellationRequested)
+                return;
+            ClaudeNoticeKey = ClaudeNoticeRules.OnSignedIn(ClaudeNoticeKey);
+            Updated?.Invoke();
+        };
         loop.Polled += (report, account, duration) =>
         {
             // The safety path runs even after a cancel or reconfigure; everything else is dropped then.
@@ -283,21 +297,18 @@ public sealed class UsageHub : IDisposable
             Updated?.Invoke();
         };
         Log.Info($"claude polling started: state={stateFile} every={config.ClaudePollMinutes}m spawn={!_noClaudeSpawn} cli={ClaudePaths.FindCli() is not null}");
-        _ = RunLoopAsync(loop, timer, cts.Token);
+        _ = RunLoopAsync(loop, cts.Token);
     }
 
-    private static async Task RunLoopAsync(ClaudePollLoop loop, PeriodicTimer timer, CancellationToken ct)
+    private static async Task RunLoopAsync(ClaudePollLoop loop, CancellationToken ct)
     {
-        using (timer)
+        try
         {
-            try
-            {
-                await loop.RunAsync(ct);
-            }
-            catch (Exception e)
-            {
-                Log.Error($"claude loop failed: {e}");
-            }
+            await loop.RunAsync(ct);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"claude loop failed: {e}");
         }
     }
 
@@ -453,13 +464,13 @@ public sealed class UsageHub : IDisposable
             case (_, UsageCommandOutcome.SignedOutDuringPoll):
                 break; // already logged (ERROR) and auto-disabled by ClaudePollingSafety.HandleSafety
             case (PollDecision.CliSignedOut, _):
-                Log.Warn("claude auth status: the CLI is not signed in; /usage not run, checking again next interval");
+                Log.Warn("claude auth status: the CLI is not signed in; /usage not run; waiting for a sign-in");
                 break;
             case (PollDecision.StateUnreadable, _):
                 Log.Warn("claude state file unreadable at poll time (half-written?); this interval skipped, nothing spawned");
                 break;
             case (PollDecision.AuthUnknown, _):
-                Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run this interval");
+                Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run; checking again on a sign-in or within 60 s");
                 break;
             case (_, UsageCommandOutcome.LoggedOut):
                 _claudeLoggedOut = true;

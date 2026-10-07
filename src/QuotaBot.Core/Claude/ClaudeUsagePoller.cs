@@ -84,6 +84,27 @@ public sealed class ClaudeUsagePoller(
     {
     }
 
+    /// <summary>
+    /// <c>claude auth status</c> alone, under <see cref="SpawnGate"/> so it never overlaps a spawn: the check
+    /// while waiting for a sign-in. A failing check is Unknown; a cancelled waiter throws before any process.
+    /// </summary>
+    public async Task<AuthState> CheckAuthAsync(CancellationToken cancellationToken)
+    {
+        await SpawnGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await checkAuth(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return AuthState.Unknown;
+        }
+        finally
+        {
+            SpawnGate.Release();
+        }
+    }
+
     public async Task<PollReport> PollAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var before = ClaudeUsageCache.TryRead(stateFile);

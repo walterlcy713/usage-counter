@@ -24,7 +24,7 @@ public sealed class TrayService : IDisposable
     /// <summary>A tray balloon (the first-run polling intro).</summary>
     public void ShowBalloon(string message) => _icon.ShowNotification("QuotaBot", message);
 
-    /// <param name="requestPollingOn">Shows the polling consent dialog and applies its answer.</param>
+    /// <param name="requestPollingOn">Turns polling on: the consent dialog only when no consent is recorded.</param>
     public TrayService(SettingsService settings, StartupShortcut startup, UpdateService updates, Func<bool> isWidgetVisible,
         Action<bool> setWidgetVisible, Action exit, Action requestPollingOn)
     {
@@ -66,7 +66,7 @@ public sealed class TrayService : IDisposable
             Check(loc["ProviderClaudeCode"], s.Providers.ClaudeCode.Visible, v => _settings.Update(x => x.Providers.ClaudeCode.Visible = v)),
             Check(loc["ProviderCodex"], s.Providers.Codex.Visible, v => _settings.Update(x => x.Providers.Codex.Visible = v))));
 
-        // Turning polling on goes through the consent dialog; turning it off is immediate (decision 020).
+        // Turning polling on shows the consent dialog only when no consent is recorded; turning it off is immediate (decision 020).
         menu.Items.Add(Check(loc["ClaudePolling"], s.Providers.ClaudeCode.Polling, on =>
         {
             if (on)

@@ -4,9 +4,29 @@ using QuotaBot.Core.Settings;
 
 namespace QuotaBot.App.Services;
 
-/// <summary>Turning Claude usage polling on goes through the consent dialog; turning it off is immediate.</summary>
+/// <summary>Turning Claude usage polling on shows the consent dialog only when no consent is recorded; turning it off is immediate.</summary>
 public static class PollingConsent
 {
+    /// <summary>
+    /// The dialog is shown only when no consent is recorded: first use, or after an auto-disable cleared it.
+    /// Turning polling off from the tray keeps the consent, so turning it on again needs no dialog.
+    /// </summary>
+    public static bool NeedsDialog(AppSettings settings) => settings.Providers.ClaudeCode.PollingConsentAt is null;
+
+    /// <summary>Turning polling on (tray or Card link): the dialog when <see cref="NeedsDialog"/>, else at once.</summary>
+    /// <param name="showDialog">Shows the consent dialog; true for "Turn on".</param>
+    /// <returns>True when the dialog was shown.</returns>
+    public static bool RequestOn(AppSettings settings, Action<Action<AppSettings>> update, Func<bool> showDialog, DateTimeOffset now)
+    {
+        if (!NeedsDialog(settings))
+        {
+            update(s => s.Providers.ClaudeCode.Polling = true);
+            return false;
+        }
+        Apply(showDialog(), update, now);
+        return true;
+    }
+
     /// <param name="accepted">The dialog's result: only "Turn on" enables polling and records the consent.</param>
     public static void Apply(bool accepted, Action<Action<AppSettings>> update, DateTimeOffset now)
     {

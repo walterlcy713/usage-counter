@@ -20,6 +20,23 @@ public static class ClaudePaths
     }
 
     /// <summary>
+    /// The CLI's credentials file, <c>&lt;config dir&gt;\.credentials.json</c>: the config dir is
+    /// <paramref name="configDirOverride"/>, else <c>CLAUDE_CONFIG_DIR</c>, else <c>~/.claude</c>.
+    /// The path only: QuotaBot watches it for changes and never opens it.
+    /// </summary>
+    public static string CredentialsFile(string? configDirOverride = null)
+    {
+        if (!string.IsNullOrWhiteSpace(configDirOverride))
+            return Path.Combine(configDirOverride, ".credentials.json");
+
+        var configDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        if (!string.IsNullOrWhiteSpace(configDir))
+            return Path.Combine(configDir, ".credentials.json");
+
+        return Path.Combine(UserProfile(), ".claude", ".credentials.json");
+    }
+
+    /// <summary>
     /// Finds the real <c>claude.exe</c>. Process.Start without a shell cannot run the npm
     /// <c>claude.cmd</c> shim, so for npm installs we resolve the binary behind it.
     /// </summary>
