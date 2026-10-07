@@ -279,7 +279,10 @@ public partial class App : Application
 
     // ---------------- Claude usage polling: consent and reminders (decision 020) ----------------
 
-    /// <summary>The tray item or the Card link: show the consent dialog; only "Turn on" enables polling.</summary>
+    /// <summary>
+    /// The tray item or the Card link: the consent dialog when no consent is recorded (only "Turn on" enables
+    /// polling); with a recorded consent polling is turned on at once.
+    /// </summary>
     private void RequestPollingOn()
     {
         if (_settings is null || _shuttingDown || _consentOpen || _settings.Current.Providers.ClaudeCode.Polling)
@@ -287,13 +290,19 @@ public partial class App : Application
         _consentOpen = true;
         try
         {
-            var dialog = new PollingConsentWindow(Loc.Instance, ThemeService.IsDark(_settings.Current.Theme),
-                _settings.Current.Advanced.ClaudePollMinutes);
-            if (_widget is { IsLoaded: true })
-                dialog.Owner = _widget;
-            var accepted = dialog.ShowDialog() == true;
-            Log.Info($"claude usage polling consent: {(accepted ? "turn on" : "cancel")}");
-            PollingConsent.Apply(accepted, _settings.Update, DateTimeOffset.Now);
+            var settings = _settings;
+            var shown = PollingConsent.RequestOn(settings.Current, settings.Update, () =>
+            {
+                var dialog = new PollingConsentWindow(Loc.Instance, ThemeService.IsDark(settings.Current.Theme),
+                    settings.Current.Advanced.ClaudePollMinutes);
+                if (_widget is { IsLoaded: true })
+                    dialog.Owner = _widget;
+                var accepted = dialog.ShowDialog() == true;
+                Log.Info($"claude usage polling consent: {(accepted ? "turn on" : "cancel")}");
+                return accepted;
+            }, DateTimeOffset.Now);
+            if (!shown)
+                Log.Info("claude usage polling turned on (consent already recorded; no dialog)");
         }
         finally
         {
