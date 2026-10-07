@@ -103,9 +103,9 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
   - **Turning it on**: from the tray or a reminder, it first shows a **consent dialog** (copy in `docs/bubble-copy.md` §4), but only if no consent is recorded yet. Only "Turn on" enables it and records `providers.claudeCode.pollingConsentAt`. Turning polling off from the tray keeps the consent, so turning it back on doesn't ask again. An auto-disable clears the consent.
   - **Each poll** runs every `settings.advanced.claudePollMinutes` (default 15, minimum 5) through `ClaudeUsagePoller`:
     1. Read the cache. If `fetchedAtMs` is within the interval, use it.
-    2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, don't spawn; show the "CLI isn't signed in" notice.
-       - While in that state, watch the CLI's credentials file and `.claude.json` for changes. QuotaBot only watches them and never reads the credentials file. A change is debounced 2 s, and there is also a 60 s fallback. Either one triggers another `auth status` check through `SpawnGate`.
-       - Once the check says signed in, clear the notice and poll immediately (r5).
+    2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, or the check gives no answer (Unknown), don't spawn. For false, show the "CLI isn't signed in" notice.
+       - While in either state, watch the CLI's credentials file and `.claude.json` for changes. QuotaBot only watches them and never reads the credentials file. A change is debounced 2 s, and there is also a 60 s fallback. Either one triggers another `auth status` check through `SpawnGate`. A check that answers differently from the state the wait started in (for example Unknown → SignedOut) ends the wait and runs a normal poll, so the pre-check rules — including the leftover-marker auto-disable — apply.
+       - Once the check says signed in, clear the notice and poll immediately. The next poll comes a full interval after that one (r5).
     3. Run `claude -p "/usage" --output-format json --no-session-persistence` in `claude-probe-cwd`, with a 20 s timeout and the host-session variables stripped. The CLI applies its own proxy settings from `~/.claude/settings.json`.
     4. Re-read the cache. A refreshed cache is the Snapshot. The `/usage` text is only a fallback.
     5. **Post-check (c)**: run `claude auth status` again. If it went from signed in to signed out:
@@ -115,7 +115,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
     6. The logout-pause, min-gap and SentToModel rules from r2 still apply while polling is on.
   - **CLI not found while polling is on**: show a notice and pause polling. The cache source (B) keeps working.
 - **Reminders** (only while polling is off, and the Claude Snapshot is older than **60 min** or missing):
-  - **Card**: a hint line under the Claude header that offers both routes, "turn on Claude usage polling" (clickable, opens the consent dialog) or "run /usage in Claude Code".
+  - **Card**: a hint line under the Claude header that offers both routes, "turn on Claude usage polling" (clickable; shows the consent dialog only if no consent is recorded) or "run /usage in Claude Code".
   - **Strip**: a ⏳ marker on the Claude pill, with the hint as a tooltip.
   - **Robot**: a hint Bubble, at most once every 24 h (persisted in `hints.lastPollingHintAt`).
   - **First run**: a one-time tray balloon explaining where Claude numbers come from (persisted in `hints.pollingIntroShown`).
@@ -210,7 +210,7 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 1. Show / Hide
 2. View ▸ Strip / Card / Robot
 3. Providers ▸ ☑ Claude Code / ☑ Codex (visibility)
-4. ☑ Claude usage polling (off by default). Turning it on opens the consent dialog (§3.2).
+4. ☑ Claude usage polling (off by default). Turning it on shows the consent dialog only if no consent is recorded (§3.2).
 5. ☑ Always on top
 6. ☑ Click-through (hold Ctrl to interact)
 7. Opacity ▸ 100 / 85 / 70 / 50%

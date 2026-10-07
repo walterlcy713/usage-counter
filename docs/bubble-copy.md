@@ -92,7 +92,7 @@ Added by "How should QuotaBot get Claude Usage after polling signed out the CLI?
 | Card hint and Strip ⏳ tooltip (polling off, Snapshot > 60 min) | `Numbers may be out of date. Turn on Claude usage polling, or run /usage in Claude Code.` | `數字可能已過時。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。` |
 | Card notice (no Snapshot, polling on) | `Waiting for Claude usage…` | `正在等待 Claude 用量…` |
 | Card notice (no Snapshot, polling off) | `No Claude usage yet. Turn on Claude usage polling, or run /usage in Claude Code.` | `尚未有 Claude 用量。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。` |
-| Card hint link text | `Turn on polling…` | `開啟輪詢…` |
+| Card hint link text | `Turn on polling` | `開啟輪詢` |
 | Robot reminder Bubble (≤ once per 24 h) | `My Claude numbers are {age} old — turn on usage polling in the tray?` | `我的 Claude 數字已是{age}前的了，要在系統匣開啟用量輪詢嗎？` |
 | First-run tray balloon (once) | `QuotaBot shows Claude numbers from Claude Code's cache, which only updates when Claude Code checks usage. For live numbers, turn on Claude usage polling in the tray.` | `QuotaBot 從 Claude Code 的快取顯示 Claude 數字，只會在 Claude Code 查詢用量時更新。如需即時數字，請在系統匣開啟 Claude 用量輪詢。` |
 | Notice: polling on, CLI signed out (pre-check) | `Claude Code CLI isn't signed in — run claude, then /login. (Desktop sign-in is separate.)` | `Claude Code CLI 未登入，請執行 claude 再輸入 /login（Desktop 的登入是分開的）。` |
