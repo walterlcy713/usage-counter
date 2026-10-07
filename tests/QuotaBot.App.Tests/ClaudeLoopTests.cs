@@ -24,12 +24,28 @@ public sealed class ClaudePollLoopTests
 
     private static Task NoDelay(TimeSpan _, CancellationToken __) => Task.CompletedTask;
 
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+
+    /// <summary>The loop waits an interval through <c>delay</c>; with the fixed clock that wait is exactly <see cref="Interval"/>.</summary>
     private static ClaudePollLoop Loop(
         Func<CancellationToken, Task<PollReport>> poll,
         Func<ClaudeUsageCacheState> cache,
         Func<CancellationToken, Task<bool>>? wait = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null) =>
-        new(poll, cache, wait ?? Forever, () => T0, Gap, delay ?? NoDelay);
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        var intervalWait = wait ?? Forever;
+        var gapDelay = delay ?? NoDelay;
+        return new(poll, cache, Interval, () => T0, Gap, async (t, ct) =>
+        {
+            if (t != Interval)
+            {
+                await gapDelay(t, ct);
+                return;
+            }
+            if (!await intervalWait(ct))
+                await Task.Delay(Timeout.Infinite, ct); // "stop" in the old interval-wait shape: wait for the cancel
+        });
+    }
 
     private static async Task Until(Func<bool> condition)
     {
@@ -40,6 +56,35 @@ public sealed class ClaudePollLoopTests
                 throw new TimeoutException("condition not met");
             await Task.Delay(10);
         }
+    }
+
+    /// <summary>
+    /// S1/B2: a poll right after a long logout pause is followed by a full interval, not by a tick left over
+    /// from the pause (the old PeriodicTimer kept one pending tick and polled twice in a row).
+    /// </summary>
+    [Fact]
+    public async Task Poll_after_a_long_logout_pause_is_followed_by_a_full_interval()
+    {
+        var now = T0;
+        var outcomes = new Queue<UsageCommandOutcome>([UsageCommandOutcome.LoggedOut, UsageCommandOutcome.Ok, UsageCommandOutcome.Ok]);
+        var polls = 0;
+        var waits = new List<TimeSpan>();
+        var loop = new ClaudePollLoop(_ => { Interlocked.Increment(ref polls); return Task.FromResult(Ran(outcomes.Dequeue())); },
+            () => Cache("u1", T0.AddHours(-1)), Interval, () => now, Gap,
+            async (t, ct) => { lock (waits) waits.Add(t); await Task.Delay(Timeout.Infinite, ct); });
+
+        using var cts = new CancellationTokenSource();
+        var run = loop.RunAsync(cts.Token);
+        await Until(() => loop.LoggedOut);
+        now = T0.AddHours(2); // a long pause: well past both the gap and an interval
+        loop.StateFileChanged();
+        await Until(() => { lock (waits) return waits.Count == 1; });
+        await Task.Delay(150);
+        cts.Cancel();
+        await run;
+
+        Assert.Equal(2, polls); // the logout poll and the resume poll, no third
+        Assert.Equal([Interval], waits); // the next poll is a full interval after the resume poll
     }
 
     [Fact]
@@ -175,7 +220,11 @@ public sealed class ClaudePollLoopTests
             wait: _ => Task.FromResult(++waits < 3));
         loop.Polled += (_, account, duration) => { accounts.Add(account); durations.Add(duration); };
 
-        await loop.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource();
+        var run = loop.RunAsync(cts.Token);
+        await Until(() => accounts.Count == 3 && waits == 3);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(["u1", "u1", "u1"], accounts);
         Assert.All(durations, d => Assert.True(d >= TimeSpan.FromMilliseconds(25)));
     }

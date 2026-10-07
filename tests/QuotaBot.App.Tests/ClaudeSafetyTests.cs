@@ -176,7 +176,7 @@ public sealed class ClaudeSafetyTests
         var loop = new ClaudePollLoop(
             _ => { cts.Cancel(); return Task.FromResult(SignedOutReport()); },
             () => throw new IOException("state file locked"),
-            _ => Task.FromResult(true), () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+            TimeSpan.FromMinutes(15), () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
         loop.Polled += (report, _, _) => reports.Add(report);
 
         await loop.RunAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(5));
@@ -389,8 +389,8 @@ public sealed class ClaudeSafetyTests
         using var cts = new CancellationTokenSource();
         var loop = new ClaudePollLoop(_ => { Interlocked.Increment(ref polls); return Task.FromResult(Ran(outcomes.Dequeue())); },
             () => throw new System.Text.Json.JsonException("half-written"),
-            async ct => { await Task.Delay(Timeout.Infinite, ct); return true; },
-            () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+            TimeSpan.FromMinutes(15), () => Now, TimeSpan.FromMinutes(5),
+            (t, ct) => t == TimeSpan.FromMinutes(15) ? Task.Delay(Timeout.Infinite, ct) : Task.CompletedTask);
 
         var run = loop.RunAsync(cts.Token);
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -511,8 +511,14 @@ public sealed class ClaudeSafetyTests
     private static PollReport Ran(UsageCommandOutcome outcome) =>
         new(PollDecision.RanCommand, null, new UsageCommandResult(outcome, 0, TimeSpan.Zero, [], null), null);
 
+    /// <param name="wait">Each interval wait; false ends the loop (as a cancel would).</param>
     private static ClaudePollLoop Loop(Func<CancellationToken, Task<PollReport>> poll, Func<CancellationToken, Task<bool>> wait) =>
-        new(poll, () => new ClaudeUsageCacheState("u1", null), wait, () => Now, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
+        new(poll, () => new ClaudeUsageCacheState("u1", null), TimeSpan.FromMinutes(15), () => Now, TimeSpan.FromMinutes(5),
+            async (_, ct) =>
+            {
+                if (!await wait(ct))
+                    throw new OperationCanceledException();
+            });
 
     [Theory]
     [InlineData(UsageCommandOutcome.CliNotFound)]

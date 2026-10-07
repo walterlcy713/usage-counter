@@ -4,7 +4,7 @@ using QuotaBot.Core.Settings;
 
 namespace QuotaBot.App.Services;
 
-/// <summary>Turning Claude usage polling on goes through the consent dialog; turning it off is immediate.</summary>
+/// <summary>Turning Claude usage polling on shows the consent dialog only when no consent is recorded; turning it off is immediate.</summary>
 public static class PollingConsent
 {
     /// <summary>

@@ -15,22 +15,27 @@ public static class ClaudeConnection
 }
 
 /// <summary>
-/// The Claude polling loop: poll, then wait an interval. After a <c>LoggedOut</c> outcome it pauses.
+/// The Claude polling loop: poll, then wait until a full interval after that poll (through the injected
+/// clock and delay, so a poll right after a resume is never followed by a leftover tick). After a
+/// <c>LoggedOut</c> outcome it pauses.
 /// The pause is armed when the logout is detected, so a /login during the same interval is not missed.
 /// On a state-file change during the pause it first re-reads Claude Code's cache (no spawn). Only if
 /// that cache was not refreshed after the logout does it poll again, and never sooner than the minimum
 /// gap after the previous poll; changes during that wait coalesce into one deferred poll. Polls run
 /// one at a time, and the state file is always read off the calling thread.
 /// After a <c>CliSignedOut</c> or <c>AuthUnknown</c> pre-check it waits for a sign-in instead of a full
-/// interval (spec §3.2): a change to the credentials or state file (debounced 2 s), or a 60 s fallback,
-/// runs <paramref name="checkAuth"/>; SignedIn raises <see cref="SignedIn"/> and polls at once.
+/// interval (spec §3.2): a credentials-file change or a <see cref="StateFileChanged"/> (debounced 2 s), or a
+/// 60 s fallback, runs <paramref name="checkAuth"/>. SignedIn raises <see cref="SignedIn"/> and polls at once;
+/// the same answer that started the wait keeps waiting; any other answer ends the wait with a normal poll,
+/// whose pre-check decides what comes next (it may re-enter the wait, which again needs a trigger).
 /// </summary>
+/// <param name="interval">The time from one poll to the next.</param>
 /// <param name="checkAuth">The gated <c>claude auth status</c>; null keeps the plain interval wait.</param>
-/// <param name="watchSignIn">Starts the change-only watchers; disposed as soon as the waiting state ends.</param>
+/// <param name="watchSignIn">Starts the change-only credentials watcher; disposed as soon as the waiting state ends.</param>
 internal sealed class ClaudePollLoop(
     Func<CancellationToken, Task<PollReport>> poll,
     Func<ClaudeUsageCacheState> readCache,
-    Func<CancellationToken, Task<bool>> waitInterval,
+    TimeSpan interval,
     Func<DateTimeOffset> clock,
     TimeSpan minGap,
     Func<TimeSpan, CancellationToken, Task> delay,
@@ -67,8 +72,12 @@ internal sealed class ClaudePollLoop(
     /// <summary>The CLI was signed out (or Unknown) and the loop is watching for a sign-in.</summary>
     public bool WaitingForSignIn { get; private set; }
 
-    /// <summary>Called by the state-file watcher (any thread).</summary>
-    public void StateFileChanged() => _stateChanged?.TrySetResult();
+    /// <summary>Called by the state-file watcher (any thread): wakes the logout pause and the sign-in wait.</summary>
+    public void StateFileChanged()
+    {
+        _stateChanged?.TrySetResult();
+        Volatile.Read(ref _signInChanged)?.TrySetResult("state");
+    }
 
     public async Task RunAsync(CancellationToken ct)
     {
@@ -116,10 +125,11 @@ internal sealed class ClaudePollLoop(
                     && report.Decision is PollDecision.CliSignedOut or PollDecision.AuthUnknown)
                 {
                     await WaitForSignInAsync(report.Decision, checkAuth, watchSignIn, ct);
-                    continue; // signed in: poll now
+                    continue; // signed in, or a different answer: poll now
                 }
-                if (!await waitInterval(ct))
-                    return;
+                var untilNext = _lastPoll + interval - clock();
+                if (untilNext > TimeSpan.Zero)
+                    await delay(untilNext, ct);
             }
         }
         catch (OperationCanceledException)
@@ -143,12 +153,15 @@ internal sealed class ClaudePollLoop(
     }
 
     /// <summary>
-    /// Returns once <c>claude auth status</c> says SignedIn (throws on cancel). Checks run one at a time;
-    /// triggers during a check or a debounce coalesce into one further check. The watchers live only here.
+    /// Returns once <c>claude auth status</c> gives an answer other than the one that started the wait (throws on
+    /// cancel); SignedIn also raises <see cref="SignedIn"/>. Checks run one at a time: triggers during the debounce
+    /// are absorbed into it, and triggers during a check cause one further check. The watcher lives only here.
     /// </summary>
     private async Task WaitForSignInAsync(PollDecision decision, Func<CancellationToken, Task<AuthState>> check,
         Func<IFileChangeSignal> watch, CancellationToken ct)
     {
+        var entered = decision == PollDecision.CliSignedOut ? AuthState.SignedOut : AuthState.Unknown;
+        AuthState auth;
         Volatile.Write(ref _signInChanged, new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously));
         using (var signal = watch())
         {
@@ -161,9 +174,9 @@ internal sealed class ClaudePollLoop(
                 while (true)
                 {
                     var source = await NextSignInTriggerAsync(ct);
-                    var auth = await check(ct);
+                    auth = await check(ct);
                     log?.Invoke($"waiting for sign-in: trigger={source} auth={auth}");
-                    if (auth == AuthState.SignedIn)
+                    if (auth != entered)
                         break;
                 }
             }
@@ -177,6 +190,11 @@ internal sealed class ClaudePollLoop(
                 WaitingForSignIn = false;
                 Volatile.Write(ref _signInChanged, null);
             }
+        }
+        if (auth != AuthState.SignedIn)
+        {
+            log?.Invoke($"waiting for sign-in: left (auth now {auth}); polling now");
+            return;
         }
         log?.Invoke("waiting for sign-in: left (signed in); polling now");
         SignedIn?.Invoke();
@@ -195,7 +213,7 @@ internal sealed class ClaudePollLoop(
             return "fallback"; // a pending file event stays armed for the next round
 
         await delay(SignInDebounce, ct);
-        // Re-arm after the debounce: events from here on (also during the check) make one more round.
+        // Re-arm after the debounce: triggers during it were absorbed; any during the check make one more round.
         Volatile.Write(ref _signInChanged, new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously));
         return changed.Result;
     }
@@ -232,6 +250,7 @@ internal sealed class ClaudePollLoop(
             return false;
 
         LoggedOut = false;
+        _lastPoll = clock(); // the cache hit stands in for a poll: the next one is a full interval later
         var report = new PollReport(PollDecision.UsedCache, clock() - cache.Cached.ObservedAt, null, cache.Cached);
         Polled?.Invoke(report, cache.AccountUuid, stopwatch.Elapsed);
         Resumed?.Invoke();

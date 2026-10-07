@@ -247,17 +247,18 @@ public sealed class UsageHub : IDisposable
         var configDir = config.ClaudeConfigDir;
         var command = new ClaudeUsageCommand(AppPaths.ClaudeProbeCwd, TimeSpan.FromSeconds(20), configDir);
         var poller = new ClaudeUsagePoller(stateFile, command, interval, configDir, _inflightMarker);
-        var timer = new PeriodicTimer(interval);
         var cts = _claudeCts = new CancellationTokenSource();
         var loop = _claudeLoop = new ClaudePollLoop(
             ct => _noClaudeSpawn ? Task.Run(() => CacheOnly(stateFile), ct) : Task.Run(() => poller.PollAsync(DateTimeOffset.Now, ct), ct),
             () => ClaudeUsageCache.Read(stateFile),
-            ct => timer.WaitForNextTickAsync(ct).AsTask(),
+            interval,
             () => DateTimeOffset.Now,
             ClaudePollLoop.MinGap(interval),
             (wait, ct) => Task.Delay(wait, ct),
-            _noClaudeSpawn ? null : poller.CheckAuthAsync,
-            () => new FileChangeSignal([(ClaudePaths.CredentialsFile(configDir), "credentials"), (stateFile, "state")]),
+            // Off the UI thread: FindCli and Process.Start run inside the check.
+            _noClaudeSpawn ? null : ct => Task.Run(() => poller.CheckAuthAsync(ct), ct),
+            // Only the credentials file: the state file already reaches the loop through StateFileChanged.
+            () => new FileChangeSignal([(ClaudePaths.CredentialsFile(configDir), "credentials")]),
             Log.Info);
         loop.SignedIn += () =>
         {
@@ -296,21 +297,18 @@ public sealed class UsageHub : IDisposable
             Updated?.Invoke();
         };
         Log.Info($"claude polling started: state={stateFile} every={config.ClaudePollMinutes}m spawn={!_noClaudeSpawn} cli={ClaudePaths.FindCli() is not null}");
-        _ = RunLoopAsync(loop, timer, cts.Token);
+        _ = RunLoopAsync(loop, cts.Token);
     }
 
-    private static async Task RunLoopAsync(ClaudePollLoop loop, PeriodicTimer timer, CancellationToken ct)
+    private static async Task RunLoopAsync(ClaudePollLoop loop, CancellationToken ct)
     {
-        using (timer)
+        try
         {
-            try
-            {
-                await loop.RunAsync(ct);
-            }
-            catch (Exception e)
-            {
-                Log.Error($"claude loop failed: {e}");
-            }
+            await loop.RunAsync(ct);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"claude loop failed: {e}");
         }
     }
 

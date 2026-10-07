@@ -54,7 +54,7 @@ public sealed class WidgetVm : ObservableObject
     public Visibility RobotVisibility => Show(View == View.Robot);
     public Visibility NotConnectedVisibility => Show(View != View.Robot && Providers.Count == 0);
 
-    /// <summary>The Card's "Turn on polling…" link: opens the consent dialog.</summary>
+    /// <summary>The Card's "Turn on polling" link: turns polling on, through the consent dialog only when no consent is recorded.</summary>
     public ICommand? TurnOnPollingCommand { get; set; }
 
     public void Set(IReadOnlyList<ProviderVm> providers, View view, bool dark, int opacity, string notConnectedText,
