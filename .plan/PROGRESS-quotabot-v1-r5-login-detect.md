@@ -18,11 +18,12 @@ Contract: `.plan/quotabot-v1-r5-login-detect.md`. Driver: `/forge`. Delivery: br
   - B3: stale consent wording, and the spec didn't cover the Unknown wait.
   - B4: a parallel `.claude.json` watcher, and the ledger claimed it was consistent with the contract.
   The tech-lead fixed the spec and bubble-copy (the link text drops its ellipsis) and corrected the ledger. B1, B2, B4, the code-comment part of B3, N1–N3 and S1 (the same double-poll in the r2 logout pause) went back to the coder.
+- 2026-10-07: loop-back merged (f375fbc). Re-run: 0 warnings; Core 119/119, App 231/231; default-off smoke spawned 0 new claude.exe.
 
 ## State
 
 - In flight: none.
-- Next move: loop-back fixes, then review pass 2, merge, pack 0.1.2.
+- Next move: review pass 2, merge, pack 0.1.2.
 
 ## Decisions made autonomously
 
