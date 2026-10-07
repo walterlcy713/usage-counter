@@ -33,7 +33,7 @@ By default QuotaBot **only reads Claude Code's own cached Usage** from `.claude.
 
 For live numbers, turn on **Claude usage polling** in the tray. It's off by default and asks for confirmation first:
 
-1. When the cache is older than 15 minutes, QuotaBot checks that your Claude Code CLI is signed in. It uses `claude auth status`, which is local.
+1. When the cache is older than 15 minutes, QuotaBot checks that your Claude Code CLI is signed in. It uses `claude auth status`, which is local. If you're signed out, the Card asks you to run `/login`, and QuotaBot notices the sign-in within seconds.
 2. It then runs `claude -p "/usage"`, which asks Anthropic through Claude Code's own sign-in and network settings. QuotaBot only reads the result.
 3. **Known risk:** a Claude Code bug (#95822) can occasionally sign the CLI out during this check. If that happens, QuotaBot turns polling off and tells you; run `claude` and `/login` to sign in again. Claude Desktop and VS Code sign-ins are separate and not affected.
 

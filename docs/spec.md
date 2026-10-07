@@ -100,10 +100,12 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
 - **Connected**: Claude Code is Connected when the global state file (`.claude.json`, honouring `claudeConfigDir` and `CLAUDE_CONFIG_DIR`) has `oauthAccount`. The CLI does not need to be present.
 - **Default source (B)**: read `cachedUsageUtilization` from `.claude.json` and use it at any age, as long as its `accountUuid` matches. Re-read the file when it changes (watcher, debounced 2 s) and every 5 minutes as a fallback, always off the UI thread. No process is ever spawned.
 - **Claude usage polling (A)**: opt-in and **off by default**.
-  - **Turning it on**: from the tray or a reminder, it first shows a **consent dialog** (copy in `docs/bubble-copy.md` §4). Only "Turn on" enables it and records `providers.claudeCode.pollingConsentAt`.
+  - **Turning it on**: from the tray or a reminder, it first shows a **consent dialog** (copy in `docs/bubble-copy.md` §4), but only if no consent is recorded yet. Only "Turn on" enables it and records `providers.claudeCode.pollingConsentAt`. Turning polling off from the tray keeps the consent, so turning it back on doesn't ask again. An auto-disable clears the consent.
   - **Each poll** runs every `settings.advanced.claudePollMinutes` (default 15, minimum 5) through `ClaudeUsagePoller`:
     1. Read the cache. If `fetchedAtMs` is within the interval, use it.
-    2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, don't spawn. Show the "CLI isn't signed in" notice and check again next interval.
+    2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, don't spawn; show the "CLI isn't signed in" notice.
+       - While in that state, watch the CLI's credentials file and `.claude.json` for changes. QuotaBot only watches them and never reads the credentials file. A change is debounced 2 s, and there is also a 60 s fallback. Either one triggers another `auth status` check through `SpawnGate`.
+       - Once the check says signed in, clear the notice and poll immediately (r5).
     3. Run `claude -p "/usage" --output-format json --no-session-persistence` in `claude-probe-cwd`, with a 20 s timeout and the host-session variables stripped. The CLI applies its own proxy settings from `~/.claude/settings.json`.
     4. Re-read the cache. A refreshed cache is the Snapshot. The `/usage` text is only a fallback.
     5. **Post-check (c)**: run `claude auth status` again. If it went from signed in to signed out:
