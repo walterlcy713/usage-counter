@@ -90,7 +90,7 @@
   <data name="UpdateDownloading" xml:space="preserve"><value>Downloading the update…</value></data>
   <data name="ClaudeStaleHint" xml:space="preserve"><value>Numbers may be out of date. Turn on Claude usage polling, or run /usage in Claude Code.</value></data>
   <data name="ClaudeNoDataNotice" xml:space="preserve"><value>No Claude usage yet. Turn on Claude usage polling, or run /usage in Claude Code.</value></data>
-  <data name="PollingLink" xml:space="preserve"><value>Turn on polling…</value></data>
+  <data name="PollingLink" xml:space="preserve"><value>Turn on polling</value></data>
   <data name="BubblePollingHint" xml:space="preserve"><value>My Claude numbers are {0} old — turn on usage polling in the tray?</value></data>
   <data name="PollingIntroBalloon" xml:space="preserve"><value>QuotaBot shows Claude numbers from Claude Code's cache, which only updates when Claude Code checks usage. For live numbers, turn on Claude usage polling in the tray.</value></data>
   <data name="ClaudeCliSignedOutNotice" xml:space="preserve"><value>Claude Code CLI isn't signed in — run claude, then /login. (Desktop sign-in is separate.)</value></data>

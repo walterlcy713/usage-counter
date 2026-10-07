@@ -19,7 +19,7 @@ public static class Palette
     public static readonly SolidColorBrush WarnBrush = Frozen(Warn);
     public static readonly SolidColorBrush HotBrush = Frozen(Hot);
     public static readonly SolidColorBrush MutedBrush = Frozen(Muted);
-    /// <summary>Links (the Card's "Turn on polling…"): readable on both the dark and the light panel.</summary>
+    /// <summary>Links (the Card's "Turn on polling"): readable on both the dark and the light panel.</summary>
     public static readonly SolidColorBrush LinkBrush = Frozen(Color.FromRgb(0x4A, 0x9E, 0xE8));
 
     public static SolidColorBrush Frozen(Color color)
@@ -83,7 +83,7 @@ public sealed record ProviderVm(
     /// <summary>The Claude polling hint line (Card) and ⏳ tooltip (Strip); empty when there is none.</summary>
     public string Hint { get; init; } = "";
 
-    /// <summary>The clickable "Turn on polling…" text after the hint; empty when the hint has no link.</summary>
+    /// <summary>The clickable "Turn on polling" text after the hint; empty when the hint has no link.</summary>
     public string HintLink { get; init; } = "";
 
     public bool HasHint => Hint.Length > 0;

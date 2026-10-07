@@ -32,10 +32,14 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         public void Dispose() => Interlocked.Increment(ref Disposals);
     }
 
-    /// <summary>Debounce and fallback delays the test releases by hand; anything else completes at once.</summary>
+    /// <summary>
+    /// Debounce and fallback delays the test releases by hand; any other wait (the interval, a gap) lasts
+    /// until the loop is cancelled.
+    /// </summary>
     private sealed class Delays
     {
         public readonly List<TimeSpan> Started = [];
+        public readonly List<CancellationToken> FallbackTokens = [];
         private TaskCompletionSource _fallback = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private TaskCompletionSource _debounce = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -48,10 +52,13 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         {
             lock (Started) Started.Add(t);
             if (t == ClaudePollLoop.SignInFallback)
+            {
+                lock (Started) FallbackTokens.Add(ct);
                 return _fallback.Task.WaitAsync(ct);
+            }
             if (t == ClaudePollLoop.SignInDebounce)
                 return _debounce.Task.WaitAsync(ct);
-            return Task.CompletedTask;
+            return Task.Delay(Timeout.Infinite, ct);
         }
     }
 
@@ -60,11 +67,7 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         new(PollDecision.RanCommand, null, new UsageCommandResult(UsageCommandOutcome.Ok, 0, TimeSpan.Zero, [], null), null,
             AuthState.SignedIn, AuthState.SignedIn);
 
-    private static async Task<bool> Forever(CancellationToken ct)
-    {
-        await Task.Delay(Timeout.Infinite, ct);
-        return true;
-    }
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
     private static async Task Until(Func<bool> condition)
     {
@@ -88,6 +91,7 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         public int AuthChecks;
         public int SignedIn;
         public Func<CancellationToken, Task<AuthState>>? CheckAuth;
+        public DateTimeOffset Now = T0;
 
         public FakeSignal Signal => Signals[^1];
 
@@ -96,7 +100,7 @@ public sealed class ClaudeSignInWaitTests : IDisposable
             var loop = new ClaudePollLoop(
                 _ => { Interlocked.Increment(ref Polls); lock (Reports) return Task.FromResult(Reports.Count > 0 ? Reports.Dequeue() : OkReport()); },
                 () => new ClaudeUsageCacheState("u1", null),
-                Forever, () => T0, TimeSpan.FromMinutes(5), Delays.Delay,
+                Interval, () => Now, TimeSpan.FromMinutes(5), Delays.Delay,
                 CheckAuth ?? (_ => { Interlocked.Increment(ref AuthChecks); lock (Auth) return Task.FromResult(Auth.Dequeue()); }),
                 () => { var s = new FakeSignal(); lock (Signals) Signals.Add(s); return s; },
                 m => { lock (Log) Log.Add(m); });
@@ -229,6 +233,7 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         cts.Cancel(); // UsageHub.Dispose / Reconfigure cancel the loop's token
         await run.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, rig.Signal.Disposals);
+        Assert.True(rig.Delays.FallbackTokens.Single().IsCancellationRequested); // the pending fallback is gone too
         Assert.False(loop.WaitingForSignIn);
     }
 
@@ -236,10 +241,143 @@ public sealed class ClaudeSignInWaitTests : IDisposable
     public async Task Without_the_sign_in_wiring_a_signed_out_poll_waits_the_interval_as_before()
     {
         var waits = 0;
+        using var cts = new CancellationTokenSource();
         var loop = new ClaudePollLoop(_ => Task.FromResult(SignedOutReport()), () => new ClaudeUsageCacheState("u1", null),
-            _ => Task.FromResult(++waits < 2), () => T0, TimeSpan.FromMinutes(5), (_, _) => Task.CompletedTask);
-        await loop.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+            Interval, () => T0, TimeSpan.FromMinutes(5), (t, ct) =>
+            {
+                Assert.Equal(Interval, t);
+                if (Interlocked.Increment(ref waits) == 2)
+                    cts.Cancel();
+                return Task.CompletedTask;
+            });
+        await loop.RunAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(2, waits);
+    }
+
+    /// <summary>B4: the hub's existing state-file watcher forwards through StateFileChanged; that is a trigger too.</summary>
+    [Fact]
+    public async Task State_file_change_forwarded_by_the_hub_triggers_a_check()
+    {
+        var rig = new Rig();
+        rig.Reports.Enqueue(SignedOutReport());
+        rig.Auth.Enqueue(AuthState.SignedIn);
+        var loop = rig.Loop();
+
+        using var cts = new CancellationTokenSource();
+        var run = loop.RunAsync(cts.Token);
+        await Until(() => loop.WaitingForSignIn);
+        loop.StateFileChanged();
+        await Until(() => rig.Delays.Count(ClaudePollLoop.SignInDebounce) == 1);
+        rig.Delays.FireDebounce();
+        await Until(() => Volatile.Read(ref rig.Polls) == 2);
+        cts.Cancel();
+        await run;
+        Assert.Contains(rig.Log, m => m.Contains("trigger=state") && m.Contains("auth=SignedIn"));
+    }
+
+    /// <summary>B1: an answer other than SignedIn but different from the one that started the wait ends it with a normal poll.</summary>
+    [Fact]
+    public async Task A_different_answer_ends_the_wait_with_a_normal_poll_and_no_tight_loop()
+    {
+        var rig = new Rig();
+        rig.Reports.Enqueue(SignedOutReport());
+        rig.Reports.Enqueue(new PollReport(PollDecision.AuthUnknown, null, null, null, AuthState.Unknown));
+        rig.Auth.Enqueue(AuthState.SignedOut); // same as the entry: keep waiting
+        rig.Auth.Enqueue(AuthState.Unknown);   // different: poll
+        var loop = rig.Loop();
+
+        using var cts = new CancellationTokenSource();
+        var run = loop.RunAsync(cts.Token);
+        await Until(() => loop.WaitingForSignIn && rig.Delays.Count(ClaudePollLoop.SignInFallback) == 1);
+        rig.Delays.FireFallback();
+        await Until(() => rig.AuthChecks == 1 && rig.Delays.Count(ClaudePollLoop.SignInFallback) == 2);
+        Assert.Equal(1, rig.Polls);
+        rig.Delays.FireFallback();
+        await Until(() => Volatile.Read(ref rig.Polls) == 2);
+        // Back in the wait (entered on AuthUnknown), with a new watcher and a fresh fallback: no check yet.
+        await Until(() => loop.WaitingForSignIn && rig.Signals.Count == 2 && rig.Delays.Count(ClaudePollLoop.SignInFallback) == 3);
+        await Task.Delay(150);
+        Assert.Equal(2, rig.AuthChecks);
+        Assert.Equal(2, rig.Polls);
+        Assert.Equal(0, rig.SignedIn);
+        Assert.Equal(1, rig.Signals[0].Disposals);
+        cts.Cancel();
+        await run;
+    }
+
+    /// <summary>
+    /// B1 with the real poller: entered on AuthUnknown with a leftover in-flight marker, the check says SignedOut.
+    /// The normal poll's pre-check applies the marker rule: SignedOutDuringPoll, and the auto-disable runs.
+    /// </summary>
+    [Fact]
+    public async Task Unknown_then_signed_out_with_a_marker_takes_the_auto_disable_path()
+    {
+        var stateFile = Path.Combine(_dir, ".claude.json");
+        File.WriteAllText(stateFile, "{\"oauthAccount\": {\"accountUuid\": \"u1\"}}");
+        var marker = Path.Combine(_dir, "claude-spawn-inflight");
+        ClaudeSpawnMarker.Write(marker, T0.AddHours(-1));
+        var auth = new Queue<AuthState>([AuthState.Unknown, AuthState.SignedOut, AuthState.SignedOut]);
+        var poller = new ClaudeUsagePoller(stateFile,
+            _ => throw new InvalidOperationException("no spawn in this test"),
+            _ => { lock (auth) return Task.FromResult(auth.Dequeue()); },
+            TimeSpan.FromMinutes(15), () => true, marker);
+        var delays = new Delays();
+        var settings = new AppSettings();
+        settings.Providers.ClaudeCode.Polling = true;
+        settings.Providers.ClaudeCode.PollingConsentAt = T0.AddDays(-1);
+        var toast = new FakeToast();
+        var loc = new QuotaBot.App.Localization.Loc();
+        loc.SetLanguage("en");
+        var reports = new List<PollReport>();
+        var loop = new ClaudePollLoop(ct => poller.PollAsync(T0, ct), () => ClaudeUsageCache.Read(stateFile), Interval,
+            () => T0, TimeSpan.FromMinutes(5), delays.Delay, poller.CheckAuthAsync, () => new FakeSignal());
+        loop.Polled += (report, _, _) =>
+        {
+            lock (reports) reports.Add(report);
+            ClaudePollingSafety.HandleSafety(report, cancelled: false, m => m(settings), toast, loc, _ => { });
+        };
+
+        var run = loop.RunAsync(CancellationToken.None);
+        await Until(() => loop.WaitingForSignIn && delays.Count(ClaudePollLoop.SignInFallback) == 1);
+        delays.FireFallback();
+        await run.WaitAsync(TimeSpan.FromSeconds(5)); // SignedOutDuringPoll ends the loop
+
+        Assert.Equal([PollDecision.AuthUnknown, PollDecision.CliSignedOut], reports.Select(r => r.Decision));
+        Assert.Equal(UsageCommandOutcome.SignedOutDuringPoll, reports[1].Command?.Outcome);
+        Assert.False(settings.Providers.ClaudeCode.Polling);
+        Assert.Null(settings.Providers.ClaudeCode.PollingConsentAt);
+        Assert.Equal(1, toast.Shown);
+    }
+
+    /// <summary>B2: a sign-in after a long wait polls once, and the next poll is a full interval after that poll.</summary>
+    [Fact]
+    public async Task Sign_in_after_a_long_wait_polls_once_then_waits_a_full_interval()
+    {
+        var rig = new Rig();
+        rig.Reports.Enqueue(SignedOutReport());
+        rig.Auth.Enqueue(AuthState.SignedIn);
+        var loop = rig.Loop();
+
+        using var cts = new CancellationTokenSource();
+        var run = loop.RunAsync(cts.Token);
+        await Until(() => loop.WaitingForSignIn);
+        rig.Now = T0.AddHours(3); // much longer than an interval
+        rig.Signal.Raise("credentials");
+        await Until(() => rig.Delays.Count(ClaudePollLoop.SignInDebounce) == 1);
+        rig.Delays.FireDebounce();
+        await Until(() => rig.Delays.Count(Interval) == 1);
+        await Task.Delay(150);
+        cts.Cancel();
+        await run;
+
+        Assert.Equal(2, rig.Polls); // the signed-out poll and the sign-in poll, no leftover tick
+        Assert.Equal(1, rig.Delays.Count(Interval));
+    }
+
+    private sealed class FakeToast : IToastSink
+    {
+        public int Shown;
+        public bool Show(string body) { Shown++; return true; }
     }
 
     // ---------------- the gated auth check ----------------
@@ -335,7 +473,7 @@ public sealed class ClaudeSignInWaitTests : IDisposable
         var delays = new Delays();
         FakeSignal? signal = null;
         string? notice = null;
-        var loop = new ClaudePollLoop(ct => poller.PollAsync(T0, ct), () => ClaudeUsageCache.Read(stateFile), Forever,
+        var loop = new ClaudePollLoop(ct => poller.PollAsync(T0, ct), () => ClaudeUsageCache.Read(stateFile), Interval,
             () => T0, TimeSpan.FromMinutes(5), delays.Delay, poller.CheckAuthAsync,
             () => signal = new FakeSignal(), Write);
         loop.Polled += (report, _, _) =>

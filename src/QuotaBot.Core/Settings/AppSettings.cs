@@ -56,7 +56,7 @@ public sealed record ProvidersSettings
 public sealed record ClaudeCodeSettings
 {
     public bool Visible { get; set; } = true;
-    /// <summary>Opt-in (decision 020); turning it on goes through the consent dialog.</summary>
+    /// <summary>Opt-in (decision 020); turning it on shows the consent dialog only when no consent is recorded.</summary>
     public bool Polling { get; set; }
     /// <summary>When the user accepted the consent dialog; null = never, or cleared by an auto-disable.</summary>
     public DateTimeOffset? PollingConsentAt { get; set; }

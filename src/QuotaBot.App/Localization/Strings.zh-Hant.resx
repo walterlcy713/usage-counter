@@ -90,7 +90,7 @@
   <data name="UpdateDownloading" xml:space="preserve"><value>正在下載更新…</value></data>
   <data name="ClaudeStaleHint" xml:space="preserve"><value>數字可能已過時。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。</value></data>
   <data name="ClaudeNoDataNotice" xml:space="preserve"><value>尚未有 Claude 用量。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。</value></data>
-  <data name="PollingLink" xml:space="preserve"><value>開啟輪詢…</value></data>
+  <data name="PollingLink" xml:space="preserve"><value>開啟輪詢</value></data>
   <data name="BubblePollingHint" xml:space="preserve"><value>我的 Claude 數字已是{0}前的了，要在系統匣開啟用量輪詢嗎？</value></data>
   <data name="PollingIntroBalloon" xml:space="preserve"><value>QuotaBot 從 Claude Code 的快取顯示 Claude 數字，只會在 Claude Code 查詢用量時更新。如需即時數字，請在系統匣開啟 Claude 用量輪詢。</value></data>
   <data name="ClaudeCliSignedOutNotice" xml:space="preserve"><value>Claude Code CLI 未登入，請執行 claude 再輸入 /login（Desktop 的登入是分開的）。</value></data>
