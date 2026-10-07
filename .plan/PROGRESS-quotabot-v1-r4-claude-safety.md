@@ -36,11 +36,12 @@ Contract: `.plan/quotabot-v1-r4-claude-safety.md`. Driver: `/forge`. Delivery: b
 - 2026-10-07: confirmation pass 4 came back **clean**. The 3 small in-change items were fixed by the coder in f599eaf and merged: paused notice after a toggle, no misleading WARN, a single auto-disable. Re-run: 0 warnings; Core 117/117, App 210/210; default-off smoke spawned 0 new claude.exe.
 - 2026-10-07: the final confirmation found that deleting the marker inside the gate (an item suggested by the reviewer) reopened the exit window. It was reverted to marker-until-handled, with a static `SignOutReported` flag preventing the double auto-disable (3f0c6be, merged). Re-run: 0 warnings; Core 118/118, App 210/210; default-off smoke spawned 0 new claude.exe.
 - 2026-10-07: the confirmation of 3f0c6be came back **clean**. Fixed one cosmetic non-blocker: the marker-route pre-check also sets the flag (110f178, merged). Re-run: 0 warnings; Core 119/119, App 210/210; default-off smoke spawned 0 new claude.exe.
+- 2026-10-07: the merge into `master` matched the reviewed tree (0 files differ). Packed 0.1.1 (Setup 78.7 MB, plus a 177 KB delta from 0.1.0). Measured after Walter's `/login`: `claude auth status` while signed in made 0 TCP connections in 3 runs. The expired-token state is still not measurable on demand.
 
 ## State
 
 - In flight: none.
-- Next move: reviewer confirms the 110f178 delta; merge into `master`; re-pack 0.1.1.
+- Next move: done. Walter installs 0.1.1; first-week log review.
 
 ## Decisions made autonomously
 

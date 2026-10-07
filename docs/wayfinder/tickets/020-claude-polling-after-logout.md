@@ -52,3 +52,9 @@ Each reminder offers both routes: turn on polling, or run `/usage` in Claude Cod
 **Dropped**: passing a proxy env to the spawn. It was disproved as the cause.
 
 The existing installs' setting `polling: true` is migrated to `false`, because v1 never asked for consent.
+
+## Follow-up measurement (2026-10-07)
+
+After Walter signed in again with `/login`, `claude auth status --json` was run 3 times with no proxy env and the host variables stripped. Each run took about 0.5 s, exited 0 and reported `loggedIn: true`. netstat sampling every 30 ms saw **no TCP connections** on any run.
+
+Not covered: a signed-in CLI whose access token has *expired*. That state can't be produced on demand without reading the credentials file, which QuotaBot never does. The first-week log review (spec §8) should watch for slow `auth status` checks or sign-out events.
