@@ -34,16 +34,16 @@ Product sources:
 
 ## Acceptance criteria
 
-- [ ] `dotnet build QuotaBot.slnx -c Release` gives 0 warnings. `dotnet test QuotaBot.slnx -c Release` passes. The new tests cover:
+- [x] `dotnet build QuotaBot.slnx -c Release` gives 0 warnings. `dotnet test QuotaBot.slnx -c Release` passes. The new tests cover:
   - while waiting signed-out, a credentials-file change event triggers an auth check after the debounce. SignedIn leads to an immediate poll; SignedOut leads to waiting.
   - the 60 s fallback triggers an auth check when there are no file events;
   - the watchers and timer are disposed when the state is left, when polling is turned off and on Dispose;
   - the auth check during waiting goes through `SpawnGate` and never overlaps a spawn;
   - the credentials file is never opened. Fake the file watcher and assert no read API is called; or design the watcher abstraction so it only exposes change events.
   - consent: with `pollingConsentAt` set, turning polling on doesn't show the dialog; with it null, it does.
-- [ ] Default-off smoke (fresh temp settings, without `--no-claude-spawn`) still starts 0 `claude.exe`.
-- [ ] Waiting-state smoke, using fakes only: a dev-only switch or test harness simulates "signed out, then credentials file touched, then signed in" with a fake auth check and a fake command. The log shows the trigger, the auth check and the immediate poll. No real `/usage`.
-- [ ] The README "Claude Code" section and spec §3.2 match. The tech-lead updates the docs.
+- [x] Default-off smoke (fresh temp settings, without `--no-claude-spawn`) still starts 0 `claude.exe`.
+- [x] Waiting-state smoke, using fakes only: a dev-only switch or test harness simulates "signed out, then credentials file touched, then signed in" with a fake auth check and a fake command. The log shows the trigger, the auth check and the immediate poll. No real `/usage`.
+- [x] The README "Claude Code" section and spec §3.2 match. The tech-lead updates the docs.
 
 ## Surroundings survey
 
