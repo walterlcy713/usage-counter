@@ -21,15 +21,27 @@ public static class ClaudeConnection
 /// that cache was not refreshed after the logout does it poll again, and never sooner than the minimum
 /// gap after the previous poll; changes during that wait coalesce into one deferred poll. Polls run
 /// one at a time, and the state file is always read off the calling thread.
+/// After a <c>CliSignedOut</c> or <c>AuthUnknown</c> pre-check it waits for a sign-in instead of a full
+/// interval (spec §3.2): a change to the credentials or state file (debounced 2 s), or a 60 s fallback,
+/// runs <paramref name="checkAuth"/>; SignedIn raises <see cref="SignedIn"/> and polls at once.
 /// </summary>
+/// <param name="checkAuth">The gated <c>claude auth status</c>; null keeps the plain interval wait.</param>
+/// <param name="watchSignIn">Starts the change-only watchers; disposed as soon as the waiting state ends.</param>
 internal sealed class ClaudePollLoop(
     Func<CancellationToken, Task<PollReport>> poll,
     Func<ClaudeUsageCacheState> readCache,
     Func<CancellationToken, Task<bool>> waitInterval,
     Func<DateTimeOffset> clock,
     TimeSpan minGap,
-    Func<TimeSpan, CancellationToken, Task> delay)
+    Func<TimeSpan, CancellationToken, Task> delay,
+    Func<CancellationToken, Task<AuthState>>? checkAuth = null,
+    Func<IFileChangeSignal>? watchSignIn = null,
+    Action<string>? log = null)
 {
+    public static readonly TimeSpan SignInDebounce = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan SignInFallback = TimeSpan.FromSeconds(60);
+
+    private TaskCompletionSource<string>? _signInChanged;
     private TaskCompletionSource? _stateChanged;
     private DateTimeOffset _loggedOutAt;
     private DateTimeOffset _lastPoll = DateTimeOffset.MinValue;
@@ -47,7 +59,13 @@ internal sealed class ClaudePollLoop(
     /// <summary>Raised when a logout pause ends, by a cache hit or by a poll that was not LoggedOut.</summary>
     public event Action? Resumed;
 
+    /// <summary>Raised when a waiting-for-sign-in check said SignedIn, just before the immediate poll.</summary>
+    public event Action? SignedIn;
+
     public bool LoggedOut { get; private set; }
+
+    /// <summary>The CLI was signed out (or Unknown) and the loop is watching for a sign-in.</summary>
+    public bool WaitingForSignIn { get; private set; }
 
     /// <summary>Called by the state-file watcher (any thread).</summary>
     public void StateFileChanged() => _stateChanged?.TrySetResult();
@@ -94,6 +112,12 @@ internal sealed class ClaudePollLoop(
 
                 if (LoggedOut && await WaitForLoginAsync(ct))
                     continue; // poll now
+                if (checkAuth is not null && watchSignIn is not null
+                    && report.Decision is PollDecision.CliSignedOut or PollDecision.AuthUnknown)
+                {
+                    await WaitForSignInAsync(report.Decision, checkAuth, watchSignIn, ct);
+                    continue; // signed in: poll now
+                }
                 if (!await waitInterval(ct))
                     return;
             }
@@ -116,6 +140,64 @@ internal sealed class ClaudePollLoop(
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Returns once <c>claude auth status</c> says SignedIn (throws on cancel). Checks run one at a time;
+    /// triggers during a check or a debounce coalesce into one further check. The watchers live only here.
+    /// </summary>
+    private async Task WaitForSignInAsync(PollDecision decision, Func<CancellationToken, Task<AuthState>> check,
+        Func<IFileChangeSignal> watch, CancellationToken ct)
+    {
+        Volatile.Write(ref _signInChanged, new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously));
+        using (var signal = watch())
+        {
+            signal.Changed += source => Volatile.Read(ref _signInChanged)?.TrySetResult(source);
+            WaitingForSignIn = true;
+            log?.Invoke($"waiting for sign-in: entered after {decision} (watching credentials and state files, " +
+                $"fallback every {SignInFallback.TotalSeconds:0}s)");
+            try
+            {
+                while (true)
+                {
+                    var source = await NextSignInTriggerAsync(ct);
+                    var auth = await check(ct);
+                    log?.Invoke($"waiting for sign-in: trigger={source} auth={auth}");
+                    if (auth == AuthState.SignedIn)
+                        break;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                log?.Invoke("waiting for sign-in: left (polling stopped)");
+                throw;
+            }
+            finally
+            {
+                WaitingForSignIn = false;
+                Volatile.Write(ref _signInChanged, null);
+            }
+        }
+        log?.Invoke("waiting for sign-in: left (signed in); polling now");
+        SignedIn?.Invoke();
+    }
+
+    /// <returns>The trigger's source: a watched file's name, or "fallback".</returns>
+    private async Task<string> NextSignInTriggerAsync(CancellationToken ct)
+    {
+        var changed = Volatile.Read(ref _signInChanged)!.Task;
+        using var fallbackCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var fallback = delay(SignInFallback, fallbackCts.Token);
+        var first = await Task.WhenAny(changed, fallback);
+        fallbackCts.Cancel();
+        ct.ThrowIfCancellationRequested();
+        if (first != changed)
+            return "fallback"; // a pending file event stays armed for the next round
+
+        await delay(SignInDebounce, ct);
+        // Re-arm after the debounce: events from here on (also during the check) make one more round.
+        Volatile.Write(ref _signInChanged, new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously));
+        return changed.Result;
     }
 
     /// <returns>True to poll now; false when the pause ended on a cache hit.</returns>

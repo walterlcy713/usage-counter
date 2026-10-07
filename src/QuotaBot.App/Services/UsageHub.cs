@@ -20,6 +20,9 @@ public static class ClaudeNoticeRules
         (false, _) when notice == "ClaudePollingPausedNotice" => null,
         _ => notice,
     };
+
+    /// <summary>A waiting-for-sign-in check said SignedIn: the "run /login" notice goes, any other stays.</summary>
+    public static string? OnSignedIn(string? notice) => notice == "ClaudeCliSignedOutNotice" ? null : notice;
 }
 
 /// <summary>What a Claude cache read does to the tracker.</summary>
@@ -252,7 +255,17 @@ public sealed class UsageHub : IDisposable
             ct => timer.WaitForNextTickAsync(ct).AsTask(),
             () => DateTimeOffset.Now,
             ClaudePollLoop.MinGap(interval),
-            (wait, ct) => Task.Delay(wait, ct));
+            (wait, ct) => Task.Delay(wait, ct),
+            _noClaudeSpawn ? null : poller.CheckAuthAsync,
+            () => new FileChangeSignal([(ClaudePaths.CredentialsFile(configDir), "credentials"), (stateFile, "state")]),
+            Log.Info);
+        loop.SignedIn += () =>
+        {
+            if (cts.IsCancellationRequested)
+                return;
+            ClaudeNoticeKey = ClaudeNoticeRules.OnSignedIn(ClaudeNoticeKey);
+            Updated?.Invoke();
+        };
         loop.Polled += (report, account, duration) =>
         {
             // The safety path runs even after a cancel or reconfigure; everything else is dropped then.
@@ -453,13 +466,13 @@ public sealed class UsageHub : IDisposable
             case (_, UsageCommandOutcome.SignedOutDuringPoll):
                 break; // already logged (ERROR) and auto-disabled by ClaudePollingSafety.HandleSafety
             case (PollDecision.CliSignedOut, _):
-                Log.Warn("claude auth status: the CLI is not signed in; /usage not run, checking again next interval");
+                Log.Warn("claude auth status: the CLI is not signed in; /usage not run; waiting for a sign-in");
                 break;
             case (PollDecision.StateUnreadable, _):
                 Log.Warn("claude state file unreadable at poll time (half-written?); this interval skipped, nothing spawned");
                 break;
             case (PollDecision.AuthUnknown, _):
-                Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run this interval");
+                Log.Warn("claude auth status: no answer (timeout or unreadable); /usage not run; checking again on a sign-in or within 60 s");
                 break;
             case (_, UsageCommandOutcome.LoggedOut):
                 _claudeLoggedOut = true;
