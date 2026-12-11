@@ -61,13 +61,71 @@ public sealed class ViewModelTests
     public void Provider_order_and_visibility()
     {
         var settings = new AppSettings();
-        Assert.Equal([Provider.ClaudeCode, Provider.Codex], ProviderVm.Shown(settings, _ => true));
+        Assert.Equal(
+            [Provider.ClaudeCode, Provider.Codex, Provider.AntigravityGemini, Provider.AntigravityClaude],
+            ProviderVm.Shown(settings, _ => true));
 
         settings.Providers.ClaudeCode.Visible = false;
-        Assert.Equal([Provider.Codex], ProviderVm.Shown(settings, _ => true));
+        settings.Providers.AntigravityGemini.Visible = false;
+        Assert.Equal([Provider.Codex, Provider.AntigravityClaude], ProviderVm.Shown(settings, _ => true));
 
         settings.Providers.ClaudeCode.Visible = true;
         Assert.Equal([Provider.ClaudeCode], ProviderVm.Shown(settings, p => p == Provider.ClaudeCode));
+    }
+
+    [Fact]
+    public void Antigravity_providers_use_short_strip_names_and_long_card_names()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.AntigravityGemini, Now, SnapshotSource.AntigravityUsageCommand,
+            [new Window("five_hour", 19, Now.AddHours(4), 300), new Window("seven_day", 5, Now.AddDays(6), 10080)]), Now);
+        tracker.Apply(new Snapshot(Provider.AntigravityClaude, Now, SnapshotSource.AntigravityUsageCommand,
+            [new Window("five_hour", 0, null, 300), new Window("seven_day", 0, null, 10080)]), Now);
+
+        var vms = ProviderVm.Build(En, tracker.Views(Now, [Provider.AntigravityGemini, Provider.AntigravityClaude]), Now);
+
+        Assert.Equal(["AGY Gemini", "AGY Claude"], vms.Select(v => v.Name));
+        Assert.Equal(["Antigravity Gemini", "Antigravity Claude"], vms.Select(v => v.CardName));
+        Assert.True(vms[0].HasInnerRing);
+        Assert.Equal("5%", vms[0].InnerPercentText);
+        Assert.Equal("4h00m · Wk 6d", vms[0].CompactResetLine);
+        Assert.Equal("5h 19% (4h 00m) · Week 5% (6d)", vms[0].DetailWindowsSummary);
+        Assert.Equal("— · Wk —", vms[1].CompactResetLine);
+        Assert.Equal("—", vms[1].Windows[0].ResetText);
+    }
+
+    [Fact]
+    public void Selected_pill_converter_and_expand_direction_visibilities_work()
+    {
+        var tracker = new UsageTracker(90);
+        tracker.Apply(new Snapshot(Provider.AntigravityGemini, Now, SnapshotSource.AntigravityUsageCommand,
+            [new Window("five_hour", 18, Now.AddHours(4), 300)]), Now);
+        tracker.Apply(new Snapshot(Provider.AntigravityClaude, Now, SnapshotSource.AntigravityUsageCommand,
+            [new Window("five_hour", 40, Now.AddHours(2), 300)]), Now);
+        var vms = ProviderVm.Build(En, tracker.Views(Now, [Provider.AntigravityGemini, Provider.AntigravityClaude]), Now);
+
+        var vm = new WidgetVm();
+        vm.Set(vms, dark: true, opacity: 85, "Not connected");
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.DetailTopVisibility);
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.DetailBottomVisibility);
+
+        vm.SetExpandUp(false);
+        vm.SetHovered(vms[1]);
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.DetailTopVisibility);
+        Assert.Equal(System.Windows.Visibility.Visible, vm.DetailBottomVisibility);
+
+        vm.SetExpandUp(true);
+        Assert.Equal(System.Windows.Visibility.Visible, vm.DetailTopVisibility);
+        Assert.Equal(System.Windows.Visibility.Collapsed, vm.DetailBottomVisibility);
+
+        var fillConverter = new SelectedPillBrushConverter { IsBorder = false };
+        var borderConverter = new SelectedPillBrushConverter { IsBorder = true };
+        Assert.Same(System.Windows.Media.Brushes.Transparent,
+            fillConverter.Convert([vms[0], vm.HoveredProvider!, true], typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.NotSame(System.Windows.Media.Brushes.Transparent,
+            fillConverter.Convert([vms[1], vm.HoveredProvider!, true], typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.NotSame(System.Windows.Media.Brushes.Transparent,
+            borderConverter.Convert([vms[1], vm.HoveredProvider!, false], typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

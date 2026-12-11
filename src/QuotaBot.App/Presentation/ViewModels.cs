@@ -19,7 +19,7 @@ public static class Palette
     public static readonly SolidColorBrush WarnBrush = Frozen(Warn);
     public static readonly SolidColorBrush HotBrush = Frozen(Hot);
     public static readonly SolidColorBrush MutedBrush = Frozen(Muted);
-    /// <summary>Links (the Card's "Turn on polling"): readable on both the dark and the light panel.</summary>
+    /// <summary>Links (the detail bar's "Turn on polling"): readable on both the dark and the light panel.</summary>
     public static readonly SolidColorBrush LinkBrush = Frozen(Color.FromRgb(0x4A, 0x9E, 0xE8));
 
     public static SolidColorBrush Frozen(Color color)
@@ -67,7 +67,7 @@ public sealed record ProviderVm(
     RingVm? Strip,
     IReadOnlyList<RingVm> Windows)
 {
-    /// <summary>Claude Code then Codex, keeping those visible in settings and Connected.</summary>
+    /// <summary>Providers in display order, keeping those visible in settings and Connected.</summary>
     public static IReadOnlyList<Provider> Shown(AppSettings settings, Func<Provider, bool> connected)
     {
         var shown = new List<Provider>();
@@ -75,23 +75,48 @@ public sealed record ProviderVm(
             shown.Add(Provider.ClaudeCode);
         if (settings.Providers.Codex.Visible && connected(Provider.Codex))
             shown.Add(Provider.Codex);
+        if (settings.Providers.AntigravityGemini.Visible && connected(Provider.AntigravityGemini))
+            shown.Add(Provider.AntigravityGemini);
+        if (settings.Providers.AntigravityClaude.Visible && connected(Provider.AntigravityClaude))
+            shown.Add(Provider.AntigravityClaude);
         return shown;
     }
 
-    public bool HasStrip => Strip is not null;
+    /// <summary>Longer display name for the hover detail bar; falls back to <see cref="Name"/> when identical.</summary>
+    public string CardName { get; init; } = Name;
 
-    /// <summary>The Claude polling hint line (Card) and ⏳ tooltip (Strip); empty when there is none.</summary>
+    /// <summary>Inner concentric ring (general weekly Window when distinct from the outer ring).</summary>
+    public RingVm? InnerRing { get; init; }
+
+    /// <summary>Compact two-window reset line shown below the percentages in the strip pill.</summary>
+    public string CompactResetLine { get; init; } = "";
+
+    /// <summary>All windows formatted for the hover detail bar, including per-model sub-windows (e.g. Sonnet).</summary>
+    public string DetailWindowsSummary { get; init; } = "";
+
+    public bool HasStrip => Strip is not null;
+    public bool HasInnerRing => InnerRing is not null;
+    public double OuterPercent => Strip?.Percent ?? 0;
+    public Brush OuterBrush => Strip?.Brush ?? Palette.MutedBrush;
+    public double InnerPercent => InnerRing?.Percent ?? 0;
+    public Brush InnerBrush => InnerRing?.Brush ?? Palette.MutedBrush;
+    public string InnerPercentText => InnerRing?.PercentText ?? "";
+    public string SlashText => HasInnerRing ? "/" : "";
+
+    /// <summary>The Claude polling hint line and ⏳ tooltip; empty when there is none.</summary>
     public string Hint { get; init; } = "";
 
     /// <summary>The clickable "Turn on polling" text after the hint; empty when the hint has no link.</summary>
     public string HintLink { get; init; } = "";
 
     public bool HasHint => Hint.Length > 0;
-
     public bool HasHintLink => HintLink.Length > 0;
 
-    /// <summary>The Strip ⏳ marker: a hint on a pill that has a ring.</summary>
-    public bool HasStripHint => HasHint && HasStrip;
+    /// <summary>The Strip ⏳ marker: either a Codex stale marker or a Claude polling hint.</summary>
+    public bool HasStripHint => (HasHint && HasStrip) || Stale || LoggedOut;
+
+    /// <summary>Tooltip for the ⏳ marker in the strip pill.</summary>
+    public string StripHintTip => LoggedOut ? LoggedOutText : Stale ? StaleTip : Hint;
 
     /// <summary>Strip line 2 of a notice-only block.</summary>
     public string StripNotice { get; init; } = "/login";
@@ -99,25 +124,23 @@ public sealed record ProviderVm(
     /// <summary>Strip line 1; empty for a notice-only block.</summary>
     public string StripPercentText => Strip?.PercentText ?? "";
 
-    /// <summary>The space between "NN%" and the name; empty for a notice-only block so the name lines up.</summary>
+    /// <summary>The space between percentages and the name; empty for a notice-only block so the name lines up.</summary>
     public string StripGap => Strip is null ? "" : " ";
 
-    /// <summary>Strip line 2: time to Reset, or "/login" for a notice-only block.</summary>
-    public string StripLine2 => Strip?.ResetText ?? StripNotice;
+    /// <summary>Strip line 2: compact reset summary, or notice for a notice-only block.</summary>
+    public string StripLine2 => Strip is null ? StripNotice : CompactResetLine;
 
-    /// <param name="noticeOnly">
-    /// Providers that are Connected but logged out with no Snapshot yet: they get a header-and-notice
-    /// block with no rings. Ignored for a Provider that has a view.
-    /// </param>
-    /// <param name="claude">
-    /// Claude's polling hint and notice. A shown Claude without a Snapshot gets a block with the "no data"
-    /// line, so Claude is always visible while Connected.
-    /// </param>
+    /// <summary>Status or notice text shown in the hover detail bar.</summary>
+    public string DetailStatus => LoggedOut ? LoggedOutText : Stale ? StaleTip : Hint;
+    public bool HasDetailStatus => DetailStatus.Length > 0;
+    public bool HasDetailWindows => DetailWindowsSummary.Length > 0;
+    public bool HasAgeText => AgeText.Length > 0;
+
     public static IReadOnlyList<ProviderVm> Build(Loc loc, IReadOnlyList<ProviderView> views, DateTimeOffset now,
         IReadOnlyList<Provider>? noticeOnly = null, ClaudeExtras? claude = null)
     {
         var byProvider = views.ToDictionary(v => v.Provider);
-        var order = new[] { Provider.ClaudeCode, Provider.Codex };
+        var order = new[] { Provider.ClaudeCode, Provider.Codex, Provider.AntigravityGemini, Provider.AntigravityClaude };
         var result = new List<ProviderVm>();
         foreach (var provider in order)
         {
@@ -125,9 +148,16 @@ public sealed record ProviderVm(
             if (byProvider.TryGetValue(provider, out var view))
                 vm = FromView(loc, view, now);
             else if (noticeOnly?.Contains(provider) == true)
-                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", true, loc["LoggedOutNotice"], null, []);
+                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", true, loc["LoggedOutNotice"], null, [])
+                {
+                    CardName = CardNameOf(loc, provider),
+                };
             else if (provider == Provider.ClaudeCode && claude is { Shown: true })
-                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", false, "", null, []) { StripNotice = "/usage" };
+                vm = new ProviderVm(NameOf(loc, provider), false, loc["StaleTip"], "", false, "", null, [])
+                {
+                    CardName = CardNameOf(loc, provider),
+                    StripNotice = "/usage",
+                };
 
             if (vm is not null && provider == Provider.ClaudeCode && claude is not null)
                 vm = WithClaudeExtras(loc, vm, claude);
@@ -137,12 +167,10 @@ public sealed record ProviderVm(
         return result;
     }
 
-    /// <summary>Adds the polling notice line, the hint line ("may be out of date" or "no data") and its link.</summary>
     private static ProviderVm WithClaudeExtras(Loc loc, ProviderVm vm, ClaudeExtras claude)
     {
         if (claude.NoticeKey is { } notice && !vm.LoggedOut)
             vm = vm with { LoggedOut = true, LoggedOutText = loc[notice] };
-        // No Snapshot: with the reminder active (polling off) offer both routes; with polling on, just wait.
         if (vm.Strip is null && !vm.LoggedOut)
             vm = vm with { Hint = loc[claude.Remind ? "ClaudeNoDataNotice" : "ClaudeWaitingNotice"] };
         else if (claude.Remind && vm.Strip is not null)
@@ -152,16 +180,69 @@ public sealed record ProviderVm(
         return vm;
     }
 
-    private static string NameOf(Loc loc, Provider provider) =>
-        loc[provider == Provider.ClaudeCode ? "ProviderClaude" : "ProviderCodex"];
+    public static string NameOf(Loc loc, Provider provider) => provider switch
+    {
+        Provider.ClaudeCode => loc["ProviderClaude"],
+        Provider.Codex => loc["ProviderCodex"],
+        Provider.AntigravityGemini => loc["ProviderAgyGemini"],
+        Provider.AntigravityClaude => loc["ProviderAgyClaude"],
+        _ => provider.ToString(),
+    };
 
-    private static ProviderVm FromView(Loc loc, ProviderView view, DateTimeOffset now) => new(
-        NameOf(loc, view.Provider),
-        view.ShowStaleMarker,
-        loc["StaleTip"],
-        Format.Age(loc, now - view.ObservedAt),
-        view.LoggedOut,
-        loc["LoggedOutNotice"],
-        view.StripWindow is { } strip ? RingVm.From(strip, Format.WindowLabel(loc, strip), Format.StripReset(loc, strip, now)) : null,
-        view.Windows.Select(w => RingVm.From(w, Format.WindowLabel(loc, w), Format.CardReset(loc, w, now))).ToList());
+    private static string CardNameOf(Loc loc, Provider provider) => provider switch
+    {
+        Provider.AntigravityGemini => loc["ProviderAntigravityGemini"],
+        Provider.AntigravityClaude => loc["ProviderAntigravityClaude"],
+        _ => NameOf(loc, provider),
+    };
+
+    private static ProviderVm FromView(Loc loc, ProviderView view, DateTimeOffset now)
+    {
+        var strip = view.StripWindow is { } sw
+            ? RingVm.From(sw, Format.WindowLabel(loc, sw), Format.StripReset(loc, sw, now))
+            : null;
+
+        var weekView = view.Windows.FirstOrDefault(w => w.Kind == WindowKind.Week && w.Model is null && w.Id != view.StripWindow?.Id);
+        var inner = weekView is not null
+            ? RingVm.From(weekView, Format.WindowLabel(loc, weekView), Format.CardReset(loc, weekView, now))
+            : null;
+
+        var windows = view.Windows
+            .Select(w => RingVm.From(w, Format.WindowLabel(loc, w), Format.CardReset(loc, w, now)))
+            .ToList();
+
+        var compactReset = "";
+        if (strip is not null)
+        {
+            if (weekView is not null)
+            {
+                var weekCompact = weekView.IsReset ? loc["Reset"]
+                    : weekView.ResetsAt is null ? "—"
+                    : Format.Duration(loc, weekView.ResetsAt.Value - now, compact: true);
+                compactReset = $"{strip.ResetText} · {loc["LabelWeekShort"]} {weekCompact}";
+            }
+            else
+            {
+                compactReset = strip.ResetText;
+            }
+        }
+
+        var detailWindows = string.Join(" · ", windows.Select(w => $"{w.Label} {w.PercentText} ({w.ResetText})"));
+
+        return new ProviderVm(
+            NameOf(loc, view.Provider),
+            view.ShowStaleMarker,
+            loc["StaleTip"],
+            Format.Age(loc, now - view.ObservedAt),
+            view.LoggedOut,
+            loc["LoggedOutNotice"],
+            strip,
+            windows)
+        {
+            CardName = CardNameOf(loc, view.Provider),
+            InnerRing = inner,
+            CompactResetLine = compactReset,
+            DetailWindowsSummary = detailWindows,
+        };
+    }
 }

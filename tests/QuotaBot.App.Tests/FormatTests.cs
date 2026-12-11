@@ -64,6 +64,12 @@ public sealed class FormatTests
         var five = new WindowView("five_hour", WindowKind.FiveHour, 300, null, 23, Now.AddHours(3).AddMinutes(40), false);
         Assert.Equal("3h 40m", Format.CardReset(Lang("en"), five, Now));
         Assert.Equal("已重置", Format.CardReset(Lang("zh-Hant"), five with { IsReset = true }, Now));
+        var unstartedFive = new WindowView("five_hour", WindowKind.FiveHour, 300, null, 0, null, false);
+        var unstartedWeek = new WindowView("seven_day", WindowKind.Week, 10080, null, 0, null, false);
+        Assert.Equal("—", Format.CardReset(Lang("en"), unstartedFive, Now));
+        Assert.Equal("—", Format.StripReset(Lang("en"), unstartedFive, Now));
+        Assert.Equal("7d", Format.StripReset(Lang("en"), unstartedWeek, Now));
+        Assert.Equal("7日", Format.StripReset(Lang("zh-Hant"), unstartedWeek, Now));
     }
 
     [Theory]

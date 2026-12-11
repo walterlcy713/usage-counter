@@ -5,11 +5,11 @@ An always-on-top Windows desktop widget showing how much of each AI coding tool'
 ## Language
 
 **Provider**:
-An AI coding tool whose plan quota the widget tracks — currently Claude Code and Codex.
+An AI coding tool whose plan quota the widget tracks — currently Claude Code, Codex, Antigravity Gemini, and Antigravity Claude.
 _Avoid_: Service, tool, app, backend
 
 **Connected**:
-A Provider the widget can observe Usage for. Codex is Connected when its data folder exists. Claude Code is Connected when its global state file (`.claude.json`) has a signed-in account; its Usage then comes from Claude Code's own cache, refreshed by Claude usage polling only if the user turned that on.
+A Provider the widget can observe Usage for. Codex is Connected when its data folder exists. Claude Code is Connected when its global state file (`.claude.json`) has a signed-in account; its Usage then comes from Claude Code's own cache, refreshed by Claude usage polling only if the user turned that on. Antigravity Gemini and Antigravity Claude are Connected automatically when `agy usage --json` reports their quota pools.
 _Avoid_: Linked, enabled, installed
 
 **Claude usage polling**:
@@ -42,26 +42,5 @@ _Avoid_: Warning, alarm
 
 ## Presentation
 
-**View**:
-One of the widget's mutually exclusive presentations: Strip, Card, or Robot.
-_Avoid_: Mode, skin, layout
-
 **Strip**:
-The minimal View — one line per Provider showing its 5-hour Usage and time to Reset.
-_Avoid_: Bar, compact mode
-
-**Card**:
-The detailed View — every Window of every Provider, each with its Usage, time to Reset, and Snapshot age.
-_Avoid_: Panel, dashboard
-
-**Robot**:
-The mascot View — an animated character whose Mood reflects Usage, revealing numbers only in a Bubble.
-_Avoid_: Pet, mascot, assistant, avatar
-
-**Mood**:
-The Robot's emotional state, derived from the highest 5-hour-Window Usage across the Connected Providers the user hasn't hidden. Longer Windows reach the user through Bubbles and Alerts, not Mood.
-_Avoid_: Status, state, emotion
-
-**Bubble**:
-A speech bubble the Robot shows, on hover or on its own, to convey Usage in words.
-_Avoid_: Tooltip, popup, balloon
+The compact widget — one concentric dual-ring pill per Provider (outer ring = 5h, inner ring = weekly), expanding a detail footer on hover.

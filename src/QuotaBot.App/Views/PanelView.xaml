@@ -2,7 +2,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:QuotaBot.App.Controls"
-             xmlns:v="clr-namespace:QuotaBot.App.Views"
              xmlns:p="clr-namespace:QuotaBot.App.Presentation"
              FontFamily="Segoe UI Variable, Segoe UI, Microsoft JhengHei UI"
              FontSize="12"
@@ -10,100 +9,115 @@
              TextOptions.TextFormattingMode="Display">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <p:SelectedPillBrushConverter x:Key="SelectedPillFill" IsBorder="False" />
+        <p:SelectedPillBrushConverter x:Key="SelectedPillBorder" IsBorder="True" />
+
+        <DataTemplate x:Key="DetailContentTemplate">
+            <StackPanel>
+                <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Right" FontSize="10.5" Margin="8,0,0,0"
+                               Text="{Binding AgeText}"
+                               Visibility="{Binding HasAgeText, Converter={StaticResource BoolToVisibility}}"
+                               Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                    <TextBlock FontSize="11" FontWeight="SemiBold" Text="{Binding CardName}" />
+                </DockPanel>
+                <TextBlock FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"
+                           Text="{Binding DetailWindowsSummary}"
+                           Visibility="{Binding HasDetailWindows, Converter={StaticResource BoolToVisibility}}"
+                           Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                <TextBlock FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap"
+                           Text="{Binding DetailStatus}"
+                           Visibility="{Binding HasDetailStatus, Converter={StaticResource BoolToVisibility}}"
+                           Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                <TextBlock FontSize="10.5" Margin="0,2,0,0"
+                           Visibility="{Binding HasHintLink, Converter={StaticResource BoolToVisibility}}">
+                    <Hyperlink Foreground="{x:Static p:Palette.LinkBrush}"
+                               Command="{Binding DataContext.TurnOnPollingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"><Run Text="{Binding HintLink, Mode=OneWay}" /></Hyperlink>
+                </TextBlock>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Border CornerRadius="8"
             Background="{Binding PanelBrush}"
             BorderBrush="{Binding PanelBorderBrush}"
-            BorderThickness="{Binding PanelBorderThickness}"
-            TextElement.Foreground="{Binding TextBrush}">
-        <Grid>
-            <!-- Strip: one pill per Provider -->
-            <ItemsControl Visibility="{Binding StripVisibility}" ItemsSource="{Binding Providers}" Margin="4,6">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="6,0">
-                            <c:UsageRing Diameter="22" Stroke="4" VerticalAlignment="Center" Margin="0,0,6,0"
-                                         Visibility="{Binding HasStrip, Converter={StaticResource BoolToVisibility}}"
-                                         Percent="{Binding Strip.Percent}" RingBrush="{Binding Strip.Brush}" />
-                            <StackPanel VerticalAlignment="Center">
-                                <!-- Runs touch on purpose: XAML whitespace between them would add a space; StripGap supplies it only when "NN%" is shown. -->
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock><Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding Strip.Brush, Mode=OneWay}" /><Run Text="{Binding StripGap, Mode=OneWay}" /><Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /></TextBlock>
-                                    <!-- Claude polling reminder: the ⏳ marker, with the hint as its tooltip -->
-                                    <TextBlock FontSize="10.5" Text=" ⏳" ToolTip="{Binding Hint}" Background="Transparent"
-                                               Visibility="{Binding HasStripHint, Converter={StaticResource BoolToVisibility}}" />
-                                </StackPanel>
-                                <TextBlock FontSize="10.5" Text="{Binding StripLine2}"
-                                           Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            BorderThickness="1"
+            TextElement.Foreground="{Binding TextBrush}"
+            MouseLeave="OnPanelMouseLeave">
+        <StackPanel>
+            <!-- Upward hover detail bar (shown when widget sits in lower part of screen) -->
+            <Border Visibility="{Binding DetailTopVisibility}"
+                    BorderBrush="{Binding DividerBrush}"
+                    BorderThickness="0,0,0,1"
+                    Margin="8,6,8,0"
+                    Padding="2,0,2,5"
+                    MaxWidth="{Binding ActualWidth, ElementName=PillBar}">
+                <ContentControl Content="{Binding HoveredProvider}"
+                                ContentTemplate="{StaticResource DetailContentTemplate}"
+                                Focusable="False" />
+            </Border>
 
-            <!-- Card: one block per Provider, one ring per Window -->
-            <ItemsControl Visibility="{Binding CardVisibility}" ItemsSource="{Binding Providers}" Width="260" Margin="12,10,12,2">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,0,0,8">
-                            <DockPanel Margin="0,0,0,6" LastChildFill="True">
-                                <TextBlock DockPanel.Dock="Right" FontSize="10.5" VerticalAlignment="Center" Text="{Binding AgeText}"
-                                           Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+            <!-- Concentric dual-ring strip: fixed screen coordinates whether detail expands up or down -->
+            <Grid x:Name="StripRow">
+                <ItemsControl x:Name="PillBar" ItemsSource="{Binding Providers}" Margin="4,5">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Padding="6,3" Margin="2,0" CornerRadius="6" BorderThickness="1" MouseEnter="OnPillMouseEnter">
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource SelectedPillFill}">
+                                        <Binding />
+                                        <Binding Path="DataContext.HoveredProvider" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        <Binding Path="DataContext.Dark" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                    </MultiBinding>
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <MultiBinding Converter="{StaticResource SelectedPillBorder}">
+                                        <Binding />
+                                        <Binding Path="DataContext.HoveredProvider" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                        <Binding Path="DataContext.Dark" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                    </MultiBinding>
+                                </Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                                    <TextBlock Text=" ⏳" ToolTip="{Binding StaleTip}" Background="Transparent"
-                                               Visibility="{Binding Stale, Converter={StaticResource BoolToVisibility}}" />
-                                </StackPanel>
-                            </DockPanel>
-                            <TextBlock FontSize="10.5" Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding LoggedOutText}"
-                                       Visibility="{Binding LoggedOut, Converter={StaticResource BoolToVisibility}}"
-                                       Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                            <!-- Claude polling reminder: "may be out of date" or "no data", then the consent link -->
-                            <TextBlock FontSize="10.5" Margin="0,0,0,2" TextWrapping="Wrap" Text="{Binding Hint}"
-                                       Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}"
-                                       Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                            <TextBlock FontSize="10.5" Margin="0,0,0,6"
-                                       Visibility="{Binding HasHintLink, Converter={StaticResource BoolToVisibility}}">
-                                <Hyperlink Foreground="{x:Static p:Palette.LinkBrush}"
-                                           Command="{Binding DataContext.TurnOnPollingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"><Run Text="{Binding HintLink, Mode=OneWay}" /></Hyperlink>
-                            </TextBlock>
-                            <ItemsControl ItemsSource="{Binding Windows}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Width="64" Margin="0,0,14,2">
-                                            <Grid Width="52" Height="52" HorizontalAlignment="Center">
-                                                <c:UsageRing Diameter="52" Stroke="6" Percent="{Binding Percent}" RingBrush="{Binding Brush}" />
-                                                <TextBlock FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Text="{Binding PercentText}" />
-                                            </Grid>
-                                            <TextBlock FontSize="10.5" Margin="0,2,0,0" TextWrapping="Wrap" TextAlignment="Center"
-                                                       Text="{Binding Label}" />
-                                            <TextBlock FontSize="10.5" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding ResetText}"
-                                                       Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    <c:ConcentricUsageRing Diameter="28" OuterStroke="3.2" InnerStroke="2.6" RingGap="1.6"
+                                                           VerticalAlignment="Center" Margin="0,0,7,0"
+                                                           Visibility="{Binding HasStrip, Converter={StaticResource BoolToVisibility}}"
+                                                           OuterPercent="{Binding OuterPercent}" OuterBrush="{Binding OuterBrush}"
+                                                           HasInner="{Binding HasInnerRing}"
+                                                           InnerPercent="{Binding InnerPercent}" InnerBrush="{Binding InnerBrush}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock><Run FontWeight="Bold" Text="{Binding StripPercentText, Mode=OneWay}" Foreground="{Binding OuterBrush, Mode=OneWay}" /><Run Text="{Binding SlashText, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /><Run FontWeight="SemiBold" Text="{Binding InnerPercentText, Mode=OneWay}" Foreground="{Binding InnerBrush, Mode=OneWay}" /><Run Text="{Binding StripGap, Mode=OneWay}" /><Run FontSize="10.5" Text="{Binding Name, Mode=OneWay}" Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /></TextBlock>
+                                            <TextBlock FontSize="10.5" Text=" ⏳" ToolTip="{Binding StripHintTip}" Background="Transparent"
+                                                       Visibility="{Binding HasStripHint, Converter={StaticResource BoolToVisibility}}" />
                                         </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                                        <TextBlock FontSize="10.5" Text="{Binding StripLine2}"
+                                                   Foreground="{Binding DataContext.MutedBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-            <TextBlock Visibility="{Binding NotConnectedVisibility}" Margin="12,8" Text="{Binding NotConnectedText}" Foreground="{Binding MutedBrush}" />
+                <TextBlock Visibility="{Binding NotConnectedVisibility}" Margin="12,8" Text="{Binding NotConnectedText}" Foreground="{Binding MutedBrush}" />
+            </Grid>
 
-            <!-- Robot: animated sprite plus the Bubble band, sized in device pixels; driven by RobotController -->
-            <v:RobotView x:Name="Robot" Visibility="{Binding RobotVisibility}" RobotSize="{Binding RobotSize}" />
-        </Grid>
+            <!-- Downward hover detail bar (shown when widget sits in upper part of screen) -->
+            <Border Visibility="{Binding DetailBottomVisibility}"
+                    BorderBrush="{Binding DividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Margin="8,0,8,6"
+                    Padding="2,5,2,0"
+                    MaxWidth="{Binding ActualWidth, ElementName=PillBar}">
+                <ContentControl Content="{Binding HoveredProvider}"
+                                ContentTemplate="{StaticResource DetailContentTemplate}"
+                                Focusable="False" />
+            </Border>
+        </StackPanel>
     </Border>
 </UserControl>

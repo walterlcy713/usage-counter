@@ -176,28 +176,6 @@ public sealed class UsageTrackerTests
     }
 
     [Fact]
-    public void Mood_uses_general_five_hour_windows_of_connected_providers()
-    {
-        var t = new UsageTracker(90);
-        Assert.Equal(Mood.Sleep, t.Mood(Now, [Provider.ClaudeCode, Provider.Codex]));
-
-        t.Apply(Snap(Provider.ClaudeCode, Now, W7(99)), Now);
-        Assert.Equal(Mood.Chill, t.Mood(Now, [Provider.ClaudeCode]));
-        Assert.Equal(Mood.Sleep, t.Mood(Now, [Provider.Codex]));
-
-        t.Apply(Snap(Provider.Codex, Now, W5(49.9)), Now);
-        Assert.Equal(Mood.Chill, t.Mood(Now, [Provider.ClaudeCode, Provider.Codex]));
-        t.Apply(Snap(Provider.Codex, Now, W5(50)), Now);
-        Assert.Equal(Mood.Sweat, t.Mood(Now, [Provider.ClaudeCode, Provider.Codex]));
-        t.Apply(Snap(Provider.ClaudeCode, Now, W5(80), W7(1)), Now);
-        Assert.Equal(Mood.Panic, t.Mood(Now, [Provider.ClaudeCode, Provider.Codex]));
-        Assert.Equal(Mood.Sweat, t.Mood(Now, [Provider.Codex]));
-
-        // An expired five-hour window counts as 0%.
-        Assert.Equal(Mood.Chill, t.Mood(R5, [Provider.ClaudeCode, Provider.Codex]));
-    }
-
-    [Fact]
     public void Window_first_seen_without_reset_adopts_it_then_resets_and_rearms()
     {
         var t = new UsageTracker(90);
@@ -210,6 +188,21 @@ public sealed class UsageTrackerTests
 
         var events = t.Apply(Snap(Provider.ClaudeCode, R5, W5(95, R5.AddHours(5))), R5);
         Assert.Equal([new UsageStep(Provider.ClaudeCode, "five_hour", 90), new AlertCrossed(Provider.ClaudeCode, "five_hour", 90)], events);
+    }
+
+    [Fact]
+    public void Window_returning_to_null_reset_at_zero_emits_reset_and_rearms()
+    {
+        var t = new UsageTracker(90);
+        t.Apply(Snap(Provider.AntigravityClaude, Now, W5(92)), Now);
+
+        var resetEvents = t.Apply(Snap(Provider.AntigravityClaude, Now.AddHours(5), new Window("five_hour", 0, null, 300)), Now.AddHours(5));
+        Assert.Equal([new ResetOccurred(Provider.AntigravityClaude, "five_hour")], resetEvents);
+
+        var nextEvents = t.Apply(Snap(Provider.AntigravityClaude, Now.AddHours(6), W5(91, Now.AddHours(11))), Now.AddHours(6));
+        Assert.Equal(
+            [new UsageStep(Provider.AntigravityClaude, "five_hour", 90), new AlertCrossed(Provider.AntigravityClaude, "five_hour", 90)],
+            nextEvents);
     }
 
     [Fact]

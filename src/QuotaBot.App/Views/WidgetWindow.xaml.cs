@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -9,23 +10,34 @@ using QuotaBot.App.Services;
 namespace QuotaBot.App.Views;
 
 /// <summary>
-/// The borderless widget: placement by anchor corner plus offset, drag to move, click-through
-/// with Ctrl. Content comes from <see cref="WidgetVm"/>.
+/// The borderless widget: placement by anchor corner plus offset, atomic Win32 upward/downward hover resize
+/// so the strip row never shifts on screen, drag to move, click-through with Ctrl.
 /// </summary>
 public partial class WidgetWindow : Window
 {
+    private const int WmWindowPosChanging = 0x0046;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const double ClickSlopPx = 4;
+
+    private readonly WidgetVm _vm;
     private readonly SettingsService _settings;
     private ClickThrough? _clickThrough;
     private IntPtr _hwnd;
+    private bool _dragging;
+    private bool _inPosChanging;
 
     public WidgetWindow(WidgetVm vm, SettingsService settings)
     {
         InitializeComponent();
+        _vm = vm;
         _settings = settings;
         DataContext = vm;
+        Panel.ResolveExpandUp = ComputeExpandUp;
         SourceInitialized += (_, _) =>
         {
             _hwnd = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
             _clickThrough = new ClickThrough(_hwnd);
             ApplySettings();
         };
@@ -39,12 +51,12 @@ public partial class WidgetWindow : Window
     /// <summary>Current monitor DPI scale (device px per DIP).</summary>
     public double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-    /// <summary>Window-level settings: topmost, click-through, and a re-place (the View may have changed size).</summary>
     public void ApplySettings()
     {
         var s = _settings.Current;
         Topmost = s.AlwaysOnTop;
         _clickThrough?.SetEnabled(s.ClickThrough);
+        _vm.SetExpandUp(ComputeExpandUp());
         Reposition();
     }
 
@@ -57,10 +69,22 @@ public partial class WidgetWindow : Window
 
     private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(Reposition);
 
-    /// <summary>Puts the window at its anchor corner plus offset on the saved monitor (or the primary).</summary>
+    private bool ComputeExpandUp()
+    {
+        var monitors = MonitorInfo.All();
+        if (monitors.Count == 0)
+            return false;
+        var placement = _settings.Current.Placement;
+        var monitor = Placement.PickMonitor(placement.Monitor, monitors);
+        var workDip = Placement.ToDip(monitor.WorkAreaPx, monitor.DpiScale);
+        var collapsedDip = Panel.CollapsedHeightDip > 0 ? Panel.CollapsedHeightDip : 46;
+        return Placement.ShouldExpandUp(placement.Anchor, placement.OffsetY, collapsedDip, workDip);
+    }
+
+    /// <summary>Puts the window at its anchor corner plus offset, keeping the strip row fixed when expanded.</summary>
     public void Reposition()
     {
-        if (_hwnd == IntPtr.Zero || ActualWidth <= 0)
+        if (_hwnd == IntPtr.Zero || ActualWidth <= 0 || _dragging)
             return;
         var monitors = MonitorInfo.All();
         if (monitors.Count == 0)
@@ -68,21 +92,55 @@ public partial class WidgetWindow : Window
         var placement = _settings.Current.Placement;
         var monitor = Placement.PickMonitor(placement.Monitor, monitors);
         var workDip = Placement.ToDip(monitor.WorkAreaPx, monitor.DpiScale);
-        var rect = Placement.PlaceWindow(placement.Anchor, placement.OffsetX, placement.OffsetY,
-            new Size(ActualWidth, ActualHeight), workDip);
+        var collapsedDip = Panel.CollapsedHeightDip > 0 ? Panel.CollapsedHeightDip : ActualHeight;
+        var rect = Placement.PlaceWidget(placement.Anchor, placement.OffsetX, placement.OffsetY,
+            new Size(ActualWidth, ActualHeight), collapsedDip, _vm.ExpandUp, workDip);
         var px = Placement.ToPx(rect, monitor.DpiScale);
         MonitorInfo.MoveWindowPx(_hwnd, px.X, px.Y);
     }
 
-    /// <summary>Movement (device px) below which a press-and-release counts as a click, not a drag.</summary>
-    private const double ClickSlopPx = 4;
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmWindowPosChanging && !_dragging && !_inPosChanging && _hwnd != IntPtr.Zero && lParam != IntPtr.Zero)
+        {
+            var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            if ((pos.flags & SwpNoSize) == 0 && pos.cx > 0 && pos.cy > 0)
+            {
+                _inPosChanging = true;
+                try
+                {
+                    var monitors = MonitorInfo.All();
+                    if (monitors.Count > 0)
+                    {
+                        var placement = _settings.Current.Placement;
+                        var monitor = Placement.PickMonitor(placement.Monitor, monitors);
+                        var workDip = Placement.ToDip(monitor.WorkAreaPx, monitor.DpiScale);
+                        var sizeDip = new Size(pos.cx / monitor.DpiScale, pos.cy / monitor.DpiScale);
+                        var collapsedDip = Panel.CollapsedHeightDip > 0 ? Panel.CollapsedHeightDip : sizeDip.Height;
+                        var rectDip = Placement.PlaceWidget(placement.Anchor, placement.OffsetX, placement.OffsetY,
+                            sizeDip, collapsedDip, _vm.ExpandUp, workDip);
+                        var px = Placement.ToPx(rectDip, monitor.DpiScale);
+                        pos.x = (int)Math.Round(px.X);
+                        pos.y = (int)Math.Round(px.Y);
+                        pos.flags &= ~SwpNoMove;
+                        Marshal.StructureToPtr(pos, lParam, fDeleteOld: false);
+                    }
+                }
+                finally
+                {
+                    _inPosChanging = false;
+                }
+            }
+        }
+        return IntPtr.Zero;
+    }
 
-    /// <summary>Raised after a left press-and-release that did not move the window.</summary>
     public event Action? Clicked;
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
         var before = _hwnd == IntPtr.Zero ? Rect.Empty : MonitorInfo.WindowRectPx(_hwnd);
+        _dragging = true;
         try
         {
             DragMove();
@@ -90,6 +148,10 @@ public partial class WidgetWindow : Window
         catch (InvalidOperationException)
         {
             return;
+        }
+        finally
+        {
+            _dragging = false;
         }
 
         if (!before.IsEmpty)
@@ -106,11 +168,16 @@ public partial class WidgetWindow : Window
             return;
         var windowDip = Placement.ToDip(MonitorInfo.WindowRectPx(_hwnd), monitor.DpiScale);
         var workDip = Placement.ToDip(monitor.WorkAreaPx, monitor.DpiScale);
-        var (anchor, x, y) = Placement.FromWindowRect(windowDip, workDip);
+        var collapsedDip = Panel.CollapsedHeightDip > 0 ? Panel.CollapsedHeightDip : windowDip.Height;
+        var stripTop = _vm.HoveredProvider is not null && _vm.ExpandUp
+            ? windowDip.Bottom - collapsedDip
+            : windowDip.Top;
+        var stripDip = new Rect(windowDip.X, stripTop, windowDip.Width, collapsedDip);
+        var (anchor, x, y) = Placement.FromWindowRect(stripDip, workDip);
         var current = _settings.Current.Placement;
         var sameMonitor = current.Monitor == monitor.DeviceName || (current.Monitor is null && monitor.IsPrimary);
         if (sameMonitor && current.Anchor == anchor && current.OffsetX == x && current.OffsetY == y)
-            return; // a plain click, not a move
+            return;
         Log.Info($"widget moved: monitor={monitor.DeviceName} anchor={anchor} offset={x},{y}");
         _settings.Update(s =>
         {
@@ -119,5 +186,17 @@ public partial class WidgetWindow : Window
             s.Placement.OffsetX = x;
             s.Placement.OffsetY = y;
         });
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS
+    {
+        public IntPtr hwnd;
+        public IntPtr hwndInsertAfter;
+        public int x;
+        public int y;
+        public int cx;
+        public int cy;
+        public uint flags;
     }
 }

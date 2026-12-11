@@ -57,14 +57,11 @@ public sealed class TrayService : IDisposable
 
         menu.Items.Add(Item(loc[widgetVisible ? "Hide" : "Show"], () => _setWidgetVisible(!widgetVisible)));
 
-        menu.Items.Add(Sub(loc["View"],
-            Radio(loc["Strip"], s.View == View.Strip, () => _settings.Update(x => x.View = View.Strip)),
-            Radio(loc["Card"], s.View == View.Card, () => _settings.Update(x => x.View = View.Card)),
-            Radio(loc["Robot"], s.View == View.Robot, () => _settings.Update(x => x.View = View.Robot))));
-
         menu.Items.Add(Sub(loc["Providers"],
             Check(loc["ProviderClaudeCode"], s.Providers.ClaudeCode.Visible, v => _settings.Update(x => x.Providers.ClaudeCode.Visible = v)),
-            Check(loc["ProviderCodex"], s.Providers.Codex.Visible, v => _settings.Update(x => x.Providers.Codex.Visible = v))));
+            Check(loc["ProviderCodex"], s.Providers.Codex.Visible, v => _settings.Update(x => x.Providers.Codex.Visible = v)),
+            Check(loc["ProviderAntigravityGemini"], s.Providers.AntigravityGemini.Visible, v => _settings.Update(x => x.Providers.AntigravityGemini.Visible = v)),
+            Check(loc["ProviderAntigravityClaude"], s.Providers.AntigravityClaude.Visible, v => _settings.Update(x => x.Providers.AntigravityClaude.Visible = v))));
 
         // Turning polling on shows the consent dialog only when no consent is recorded; turning it off is immediate (decision 020).
         menu.Items.Add(Check(loc["ClaudePolling"], s.Providers.ClaudeCode.Polling, on =>
@@ -92,15 +89,6 @@ public sealed class TrayService : IDisposable
             Radio(loc["ThemeSystem"], s.Theme == Theme.System, () => _settings.Update(x => x.Theme = Theme.System)),
             Radio(loc["Dark"], s.Theme == Theme.Dark, () => _settings.Update(x => x.Theme = Theme.Dark)),
             Radio(loc["Light"], s.Theme == Theme.Light, () => _settings.Update(x => x.Theme = Theme.Light))));
-
-        var robot = Sub(loc["Robot"],
-            Sub(loc["RobotSize"],
-                Radio("1×", s.Robot.Scale == 1, () => _settings.Update(x => x.Robot.Scale = 1)),
-                Radio("2×", s.Robot.Scale == 2, () => _settings.Update(x => x.Robot.Scale = 2))),
-            Sub(loc["BubbleEvery"], new[] { 15, 30, 60, 0 }
-                .Select(m => Radio(m == 0 ? loc["Off"] : loc.Format("Minutes", m), s.Robot.BubbleIntervalMinutes == m,
-                    () => _settings.Update(x => x.Robot.BubbleIntervalMinutes = m))).ToArray()));
-        menu.Items.Add(robot);
 
         var thresholds = new[] { 70, 80, 90, 95 }
             .Select(t => Radio($"{t}%", s.Alerts.ThresholdPercent == t, () => _settings.Update(x => x.Alerts.ThresholdPercent = t)))
@@ -192,20 +180,17 @@ public sealed class TrayService : IDisposable
         return item;
     }
 
-    /// <summary>Frame 1 of idle_chill, nearest-neighbour scaled to 32 × 32.</summary>
-    /// <remarks>
-    /// H.NotifyIcon's <c>IconSource</c> only converts URI-backed images, so the generated frame is
-    /// wrapped in an in-memory .ico (a PNG-compressed entry) and set as <c>Icon</c>.
-    /// </remarks>
-    private static System.Drawing.Icon? TrayIcon()
+    /// <summary>Code-drawn 32 × 32 concentric dual-ring icon wrapped in an in-memory .ico.</summary>
+    private static System.Drawing.Icon TrayIcon()
     {
-        var frame = RobotSprites.LoadDefault().Get(new RobotFrame("idle_chill", null, 0));
-        if (frame is null)
-            return null;
         var visual = new DrawingVisual();
-        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
         using (var dc = visual.RenderOpen())
-            dc.DrawImage(frame, new Rect(0, 0, 32, 32));
+        {
+            var centre = new Point(16, 16);
+            dc.DrawEllipse(Palette.Frozen(Color.FromRgb(0x20, 0x21, 0x26)), null, centre, 15, 15);
+            DrawArc(dc, centre, 11.2, 3.2, 270, Palette.OkBrush, Palette.Frozen(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)));
+            DrawArc(dc, centre, 6.2, 2.8, 210, Palette.LinkBrush, Palette.Frozen(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)));
+        }
         var bitmap = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
 
@@ -225,6 +210,22 @@ public sealed class TrayService : IDisposable
         }
         ico.Position = 0;
         return new System.Drawing.Icon(ico);
+    }
+
+    private static void DrawArc(DrawingContext dc, Point centre, double radius, double stroke, double degrees, Brush brush, Brush track)
+    {
+        dc.DrawEllipse(null, new Pen(track, stroke), centre, radius, radius);
+        var rad = degrees * Math.PI / 180.0;
+        var start = new Point(centre.X, centre.Y - radius);
+        var end = new Point(centre.X + radius * Math.Sin(rad), centre.Y - radius * Math.Cos(rad));
+        var arc = new StreamGeometry();
+        using (var ctx = arc.Open())
+        {
+            ctx.BeginFigure(start, isFilled: false, isClosed: false);
+            ctx.ArcTo(end, new Size(radius, radius), 0, isLargeArc: degrees > 180, SweepDirection.Clockwise, isStroked: true, isSmoothJoin: false);
+        }
+        arc.Freeze();
+        dc.DrawGeometry(null, new Pen(brush, stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc);
     }
 
     public void Dispose() => _icon.Dispose();

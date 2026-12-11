@@ -22,7 +22,6 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.False(File.Exists(SettingsPath));
         Assert.Equal(2, s.SchemaVersion);
-        Assert.Equal(View.Card, s.View);
         Assert.Null(s.Placement.Monitor);
         Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
         Assert.Equal((24, 24), (s.Placement.OffsetX, s.Placement.OffsetY));
@@ -35,10 +34,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(s.Providers.ClaudeCode.Polling);
         Assert.Null(s.Providers.ClaudeCode.PollingConsentAt);
         Assert.False(s.Hints.PollingIntroShown);
-        Assert.Null(s.Hints.LastPollingHintAt);
         Assert.True(s.Providers.Codex.Visible);
-        Assert.Equal(1, s.Robot.Scale);
-        Assert.Equal(15, s.Robot.BubbleIntervalMinutes);
         Assert.Equal(90, s.Alerts.ThresholdPercent);
         Assert.True(s.Alerts.Toast);
         Assert.False(s.Alerts.ResetToast);
@@ -54,7 +50,6 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var store = new SettingsStore(SettingsPath);
         var s = store.Load();
-        s.View = View.Robot;
         s.Placement.Anchor = Anchor.BottomLeft;
         s.Theme = Theme.Light;
         s.Language = "zh-Hant";
@@ -63,14 +58,12 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.False(File.Exists(SettingsPath + ".tmp"));
         var json = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
-        Assert.Equal("robot", (string?)json["view"]);
         Assert.Equal("bottomLeft", (string?)json["placement"]!["anchor"]);
         Assert.Equal("light", (string?)json["theme"]);
         Assert.Equal(15, (int?)json["advanced"]!["claudePollMinutes"]);
         Assert.True(json["placement"]!.AsObject().ContainsKey("monitor"));
 
         var back = store.Load();
-        Assert.Equal(View.Robot, back.View);
         Assert.Equal(Anchor.BottomLeft, back.Placement.Anchor);
         Assert.Equal("zh-Hant", back.Language);
     }
@@ -96,7 +89,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         var s = new SettingsStore(SettingsPath).Load();
 
-        Assert.Equal(View.Card, s.View);
+        Assert.Equal(85, s.Opacity);
         Assert.False(File.Exists(SettingsPath));
         Assert.Equal("{ \"view\": ", File.ReadAllText(SettingsPath + ".bad"));
     }
@@ -115,9 +108,9 @@ public sealed class SettingsStoreTests : IDisposable
         var s = store.Load();
         store.Save(s);
 
-        Assert.Equal(View.Strip, s.View);
         Assert.False(s.Providers.ClaudeCode.Visible);
         var json = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
+        Assert.Equal("strip", (string?)json["view"]);
         Assert.Equal(2, (int?)json["future"]!["a"]![1]);
         Assert.True((bool?)json["placement"]!["snap"]);
         Assert.Equal(1, (int?)json["providers"]!["claudeCode"]!["x"]);
@@ -146,21 +139,17 @@ public sealed class SettingsStoreTests : IDisposable
     public void Normalize_replaces_values_outside_the_allowed_sets()
     {
         File.WriteAllText(SettingsPath, """
-            {"alerts": {"thresholdPercent": 85}, "robot": {"scale": 3, "bubbleIntervalMinutes": 20}, "advanced": {"claudePollMinutes": 2}}
+            {"alerts": {"thresholdPercent": 85}, "advanced": {"claudePollMinutes": 2}}
             """);
         var s = new SettingsStore(SettingsPath).Load();
         Assert.Equal(90, s.Alerts.ThresholdPercent);
-        Assert.Equal(1, s.Robot.Scale);
-        Assert.Equal(15, s.Robot.BubbleIntervalMinutes);
         Assert.Equal(5, s.Advanced.ClaudePollMinutes);
 
         File.WriteAllText(SettingsPath, """
-            {"alerts": {"thresholdPercent": 70}, "robot": {"scale": 2, "bubbleIntervalMinutes": 0}, "advanced": {"claudePollMinutes": 30}}
+            {"alerts": {"thresholdPercent": 70}, "advanced": {"claudePollMinutes": 30}}
             """);
         s = new SettingsStore(SettingsPath).Load();
         Assert.Equal(70, s.Alerts.ThresholdPercent);
-        Assert.Equal(2, s.Robot.Scale);
-        Assert.Equal(0, s.Robot.BubbleIntervalMinutes);
         Assert.Equal(30, s.Advanced.ClaudePollMinutes);
     }
 
@@ -172,13 +161,13 @@ public sealed class SettingsStoreTests : IDisposable
         var steps = new List<Func<JsonObject, JsonObject>>
         {
             o => { o["alerts"] = new JsonObject { ["thresholdPercent"] = o["oldName"]!.GetValue<int>() }; o.Remove("oldName"); return o; },
-            o => { o["view"] = "robot"; return o; },
+            o => { o["opacity"] = 70; return o; },
         };
 
         var s = new SettingsStore(SettingsPath, currentSchemaVersion: 3, migrations: steps).Load();
 
         Assert.Equal(3, s.SchemaVersion);
-        Assert.Equal(View.Robot, s.View);
+        Assert.Equal(70, s.Opacity);
         Assert.Equal(70, s.Alerts.ThresholdPercent);
         Assert.Equal(original, File.ReadAllText(Path.Combine(_dir, "settings.v1.json")));
         var saved = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
@@ -210,9 +199,9 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Schema_version_zero_counts_as_one()
     {
-        File.WriteAllText(SettingsPath, """{"schemaVersion": 0, "view": "strip"}""");
+        File.WriteAllText(SettingsPath, """{"schemaVersion": 0, "opacity": 70}""");
         var s = new SettingsStore(SettingsPath).Load();
-        Assert.Equal(View.Strip, s.View);
+        Assert.Equal(70, s.Opacity);
         Assert.False(File.Exists(SettingsPath + ".bad"));
     }
 
@@ -227,7 +216,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(Anchor.TopRight, s.Placement.Anchor);
         Assert.False(s.Providers.ClaudeCode.Polling);
         Assert.True(s.Providers.Codex.Visible);
-        Assert.Equal(1, s.Robot.Scale);
         Assert.True(s.Updates.AutoCheck);
         Assert.Equal("info", s.Advanced.LogLevel);
         Assert.Equal("system", s.Language);
@@ -252,7 +240,7 @@ public sealed class SettingsStoreTests : IDisposable
     {
         File.WriteAllText(SettingsPath, """{"schemaVersion": 1}""");
         var s = new SettingsStore(SettingsPath, 2, [_ => throw new InvalidOperationException("boom")]).Load();
-        Assert.Equal(View.Card, s.View);
+        Assert.Equal(85, s.Opacity);
         Assert.True(File.Exists(SettingsPath + ".bad"));
     }
 
@@ -341,11 +329,9 @@ public sealed class SettingsStoreTests : IDisposable
         var s = new SettingsStore(SettingsPath).Load();
 
         Assert.Equal(2, s.SchemaVersion);
-        Assert.Equal(View.Strip, s.View);
         Assert.False(s.Providers.ClaudeCode.Polling);
         Assert.Null(s.Providers.ClaudeCode.PollingConsentAt);
         Assert.False(s.Hints.PollingIntroShown);
-        Assert.Null(s.Hints.LastPollingHintAt);
         Assert.Equal(v1, File.ReadAllText(Path.Combine(_dir, "settings.v1.json")));
         var saved = JsonNode.Parse(File.ReadAllText(SettingsPath))!;
         Assert.Equal(2, (int?)saved["schemaVersion"]);
@@ -421,7 +407,7 @@ public sealed class SettingsStoreTests : IDisposable
         store.Save(new AppSettings
         {
             Providers = new() { ClaudeCode = new() { Polling = true, PollingConsentAt = at } },
-            Hints = new() { PollingIntroShown = true, LastPollingHintAt = at },
+            Hints = new() { PollingIntroShown = true },
         });
 
         var s = store.Load();
@@ -429,6 +415,5 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(s.Providers.ClaudeCode.Polling);
         Assert.Equal(at, s.Providers.ClaudeCode.PollingConsentAt);
         Assert.True(s.Hints.PollingIntroShown);
-        Assert.Equal(at, s.Hints.LastPollingHintAt);
     }
 }

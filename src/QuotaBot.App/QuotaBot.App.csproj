@@ -38,11 +38,4 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Content Include="..\..\assets\robot\*.png;..\..\assets\robot\robot.json">
-      <Link>assets\robot\%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-
 </Project>

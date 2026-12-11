@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace QuotaBot.Core.Settings;
 
-public enum View { Card, Strip, Robot }
-
 public enum Anchor { TopLeft, TopRight, BottomLeft, BottomRight }
 
 public enum Theme { System, Dark, Light }
@@ -15,7 +13,6 @@ public enum Theme { System, Dark, Light }
 public sealed record AppSettings
 {
     public int SchemaVersion { get; set; } = SettingsStore.CurrentSchemaVersion;
-    public View View { get; set; } = View.Card;
     public PlacementSettings Placement { get; set; } = new();
     public bool AlwaysOnTop { get; set; } = true;
     public bool ClickThrough { get; set; }
@@ -24,7 +21,6 @@ public sealed record AppSettings
     /// <summary><c>system</c>, <c>en</c> or <c>zh-Hant</c>.</summary>
     public string Language { get; set; } = "system";
     public ProvidersSettings Providers { get; set; } = new();
-    public RobotSettings Robot { get; set; } = new();
     public AlertSettings Alerts { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
     public HintSettings Hints { get; set; } = new();
@@ -49,6 +45,8 @@ public sealed record ProvidersSettings
 {
     public ClaudeCodeSettings ClaudeCode { get; set; } = new();
     public CodexSettings Codex { get; set; } = new();
+    public AntigravitySettings AntigravityGemini { get; set; } = new();
+    public AntigravitySettings AntigravityClaude { get; set; } = new();
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
@@ -71,11 +69,9 @@ public sealed record CodexSettings
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
-public sealed record RobotSettings
+public sealed record AntigravitySettings
 {
-    public int Scale { get; set; } = 1;
-    /// <summary>15, 30, 60, or 0 = off.</summary>
-    public int BubbleIntervalMinutes { get; set; } = 15;
+    public bool Visible { get; set; } = true;
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
@@ -96,13 +92,11 @@ public sealed record UpdateSettings
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
-/// <summary>One-time and rate-limited reminders about the Claude data source.</summary>
+/// <summary>One-time reminder about the Claude data source.</summary>
 public sealed record HintSettings
 {
     /// <summary>The first-run tray balloon about where Claude numbers come from was shown.</summary>
     public bool PollingIntroShown { get; set; }
-    /// <summary>The last Robot reminder Bubble (at most once per 24 h).</summary>
-    public DateTimeOffset? LastPollingHintAt { get; set; }
 
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
@@ -113,6 +107,9 @@ public sealed record AdvancedSettings
     public int ClaudePollMinutes { get; set; } = 15;
     public string? ClaudeConfigDir { get; set; }
     public string? CodexHome { get; set; }
+    public int AntigravityPollMinutes { get; set; } = 15;
+    public string? AntigravityCliPath { get; set; }
+    public string? AntigravityHome { get; set; }
     /// <summary><c>info</c> or <c>debug</c>.</summary>
     public string LogLevel { get; set; } = "info";
 

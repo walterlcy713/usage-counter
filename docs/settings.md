@@ -17,7 +17,6 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
 ```jsonc
 {
   "schemaVersion": 2,
-  "view": "card",                    // card | strip | robot
   "placement": {                     // see "Position" below
     "monitor": null,                 // device name of the monitor; null = primary
     "anchor": "topRight",            // topLeft | topRight | bottomLeft | bottomRight
@@ -34,11 +33,9 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
       "polling": false,              // opt-in; only effective with pollingConsentAt set (consent dialog). A hand edit to true without consent is reset to false on load, with a WARN.
       "pollingConsentAt": null       // ISO time the user accepted the consent dialog; null = never/cleared
     },
-    "codex":      { "visible": true }
-  },
-  "robot": {
-    "scale": 1,                      // 1 | 2
-    "bubbleIntervalMinutes": 15      // 15 | 30 | 60 | 0 (= off)
+    "codex":      { "visible": true },
+    "antigravityGemini": { "visible": true },
+    "antigravityClaude": { "visible": true }
   },
   "alerts": {
     "thresholdPercent": 90,          // 70 | 80 | 90 | 95
@@ -47,8 +44,7 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
   },
   "updates": { "autoCheck": true },
   "hints": {
-    "pollingIntroShown": false,      // one-time first-run tray balloon about where Claude numbers come from
-    "lastPollingHintAt": null        // last Robot reminder Bubble (at most once per 24 h)
+    "pollingIntroShown": false       // one-time first-run tray balloon about where Claude numbers come from
   },
 
   // ---- file-only (advanced; no tray item) ----
@@ -56,6 +52,9 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
     "claudePollMinutes": 15,         // minimum 5
     "claudeConfigDir": null,         // overrides CLAUDE_CONFIG_DIR detection
     "codexHome": null,               // overrides CODEX_HOME detection
+    "antigravityPollMinutes": 15,    // minimum 5
+    "antigravityCliPath": null,      // overrides agy.exe detection
+    "antigravityHome": null,         // overrides ~/.gemini brain-watch root
     "logLevel": "info"               // info | debug
   }
 }
@@ -65,9 +64,8 @@ Settled in "What is in the settings file?" (`docs/wayfinder/tickets/018-settings
 
 | Setting | Tray | File |
 |---|---|---|
-| View, providers visible, Claude polling on/off | ✓ | ✓ |
+| Providers visible, Claude polling on/off | ✓ | ✓ |
 | Always on top, click-through, opacity, theme, language | ✓ | ✓ |
-| Robot size, Bubble interval | ✓ | ✓ |
 | Alert threshold, toast, Reset toast | ✓ | ✓ |
 | Start with Windows | ✓ | — (the shortcut is the state) |
 | Check for updates (action) and auto-check | ✓ | ✓ |

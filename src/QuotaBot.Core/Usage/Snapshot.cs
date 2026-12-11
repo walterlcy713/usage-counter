@@ -4,6 +4,8 @@ public enum Provider
 {
     ClaudeCode,
     Codex,
+    AntigravityGemini,
+    AntigravityClaude,
 }
 
 /// <summary>How a Snapshot was obtained — kept so a fresher, more direct source can win.</summary>
@@ -13,6 +15,7 @@ public enum SnapshotSource
     ClaudeUsageCache,
     ClaudeUsageCommand,
     CodexRollout,
+    AntigravityUsageCommand,
 }
 
 /// <param name="Id">Stable key, e.g. <c>five_hour</c>, <c>seven_day</c>, <c>seven_day_sonnet</c>.</param>

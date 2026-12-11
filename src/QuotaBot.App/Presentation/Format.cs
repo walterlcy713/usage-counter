@@ -35,8 +35,15 @@ public static class Format
     /// <summary>Strip text: compact time to Reset, prefixed with the length for non-5-hour Windows.</summary>
     public static string StripReset(Loc loc, WindowView window, DateTimeOffset now)
     {
-        if (window.IsReset || window.ResetsAt is null)
+        if (window.IsReset)
             return loc["Reset"];
+        if (window.ResetsAt is null)
+        {
+            if (window.Kind == WindowKind.FiveHour)
+                return "—";
+            var len = window.Kind == WindowKind.Week ? 10080 : window.LengthMinutes ?? 0;
+            return LengthLabel(loc, len);
+        }
         var duration = Duration(loc, window.ResetsAt.Value - now, compact: true);
         if (window.Kind == WindowKind.FiveHour)
             return duration;
@@ -45,7 +52,9 @@ public static class Format
     }
 
     public static string CardReset(Loc loc, WindowView window, DateTimeOffset now) =>
-        window.IsReset || window.ResetsAt is null ? loc["Reset"] : Duration(loc, window.ResetsAt.Value - now, compact: false);
+        window.IsReset ? loc["Reset"]
+        : window.ResetsAt is null ? "—"
+        : Duration(loc, window.ResetsAt.Value - now, compact: false);
 
     public static string Age(Loc loc, TimeSpan age) =>
         age < TimeSpan.FromMinutes(1) ? loc["JustNow"] : loc.Format("UpdatedAgo", Duration(loc, age, compact: false));

@@ -1,11 +1,8 @@
 # QuotaBot
 
-QuotaBot is a small always-on-top Windows widget that shows your **Claude Code**
-and **Codex** plan Usage — how much of each 5-hour Window and weekly Window you
-have used, and when each Window will Reset. It has three Views (**Strip**, one
-line per Provider; **Card**, every Window in detail; **Robot**, an animated
-character whose Mood reflects Usage), is controlled
-entirely from the system tray, and speaks English and 繁體中文.
+QuotaBot is a small always-on-top Windows widget that shows your **Claude Code**,
+**Codex**, and **Antigravity** (**Gemini** and **Claude**) plan Usage — how much of each 5-hour Window and weekly Window you
+have used, and when each Window will Reset. It renders as a compact concentric dual-ring strip (outer ring = 5h, inner ring = weekly) with a hover detail bar, is controlled entirely from the system tray, and speaks English and 繁體中文.
 
 ## Status
 
@@ -37,11 +34,21 @@ For live numbers, turn on **Claude usage polling** in the tray. It's off by defa
 2. It then runs `claude -p "/usage"`, which asks Anthropic through Claude Code's own sign-in and network settings. QuotaBot only reads the result.
 3. **Known risk:** a Claude Code bug (#95822) can occasionally sign the CLI out during this check. If that happens, QuotaBot turns polling off and tells you; run `claude` and `/login` to sign in again. Claude Desktop and VS Code sign-ins are separate and not affected.
 
+### Antigravity (Gemini & Claude)
+
+QuotaBot automatically runs Antigravity's built-in `agy usage --json` subcommand
+at startup, every 15 minutes, and shortly after local Antigravity conversation
+files (`~/.gemini/antigravity/brain`, `~/.gemini/antigravity-cli/brain`) change
+(with a 60-second cooldown). This runs with 0 model turns and separates the two
+independent quota pools into **AGY Gemini** (`Antigravity Gemini`) and
+**AGY Claude** (`Antigravity Claude`).
+
 ### Requirements
 
 - **Claude numbers:** Claude Code CLI installed and logged in with a Pro or Max
   plan.
 - **Codex numbers:** the Codex CLI or app used on this machine.
+- **Antigravity numbers:** Antigravity CLI (`agy`) installed and signed in.
 
 ## Privacy
 
@@ -75,14 +82,12 @@ Right-click the tray icon for the menu:
 
 | Item | What it does |
 | --- | --- |
-| View | Switch between Strip, Card and Robot |
-| Providers | Show or hide Claude Code and Codex |
+| Providers | Show or hide Claude Code, Codex, Antigravity Gemini, and Antigravity Claude |
 | Claude usage polling | Off by default. Turning it on (after a confirmation) lets QuotaBot run `claude -p "/usage"` when the cache is stale |
 | Always on top | Keep the widget above other windows |
 | Click-through | Clicks pass through the widget; hold **Ctrl** to interact |
 | Opacity | Widget transparency |
 | Theme | System / Dark / Light (System follows the Windows app mode) |
-| Robot | Robot View options |
 | Alerts | Alert when a Window's Usage crosses a threshold |
 | Language | English / 繁體中文 |
 | Start with Windows | Launch at sign-in |
@@ -98,12 +103,10 @@ Settings are stored in `%LOCALAPPDATA%\QuotaBot\settings.json`. See
 Requirements:
 
 - .NET 10 SDK
-- Node 24 (only needed to regenerate Robot sprites)
 
 ```powershell
 dotnet build QuotaBot.slnx -c Release
 dotnet test QuotaBot.slnx -c Release
-node tools/robot-export/export.mjs   # regenerate Robot sprites
 ```
 
 ## Releasing
@@ -117,8 +120,6 @@ See [docs/releasing.md](docs/releasing.md), including local packaging with
 - [docs/spec.md](docs/spec.md) — product spec
 - [docs/settings.md](docs/settings.md) — settings reference
 - [docs/releasing.md](docs/releasing.md) — cutting a release
-- [docs/bubble-copy.md](docs/bubble-copy.md) — Robot speech-bubble copy
-- [docs/robot-art-brief.md](docs/robot-art-brief.md) — Robot art brief
 - [CONTEXT.md](CONTEXT.md) — domain vocabulary
 - [docs/wayfinder/map.md](docs/wayfinder/map.md) — the wayfinding map of design decisions
 

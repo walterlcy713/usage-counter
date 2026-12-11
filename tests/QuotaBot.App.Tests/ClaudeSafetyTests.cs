@@ -70,41 +70,6 @@ public sealed class ClaudeSafetyTests
     }
 
     [Fact]
-    public void Robot_hint_is_taken_at_most_once_per_24_hours_and_persisted()
-    {
-        var store = new Store();
-        var now = Now;
-        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => now);
-        var stale = Now.AddHours(-5);
-
-        Assert.True(reminders.TryTakeRobotHint(stale));
-        Assert.Equal(Now, store.Settings.Hints.LastPollingHintAt);
-        Assert.False(reminders.TryTakeRobotHint(stale));
-        now = Now.AddHours(23).AddMinutes(59);
-        Assert.False(reminders.TryTakeRobotHint(stale));
-
-        // A restart reads the persisted time, so it still waits.
-        var restarted = new ClaudeReminders(() => store.Settings, store.Update, () => now);
-        Assert.False(restarted.TryTakeRobotHint(stale));
-
-        now = Now.AddHours(24);
-        Assert.True(restarted.TryTakeRobotHint(stale));
-        Assert.Equal(now, store.Settings.Hints.LastPollingHintAt);
-        Assert.Equal(2, store.Updates);
-    }
-
-    [Fact]
-    public void Robot_hint_is_not_taken_when_the_reminder_is_inactive()
-    {
-        var store = new Store();
-        var reminders = new ClaudeReminders(() => store.Settings, store.Update, () => Now);
-        Assert.False(reminders.TryTakeRobotHint(Now.AddMinutes(-10)));
-        store.Settings.Providers.ClaudeCode.Polling = true;
-        Assert.False(reminders.TryTakeRobotHint(null));
-        Assert.Equal(0, store.Updates);
-    }
-
-    [Fact]
     public void Intro_is_taken_once_and_only_when_claude_is_connected()
     {
         var store = new Store();
@@ -617,18 +582,5 @@ public sealed class ClaudeSafetyTests
 
         Assert.True(vm.LoggedOut);
         Assert.Equal(En["ClaudeCliSignedOutNotice"], vm.LoggedOutText);
-    }
-
-    // ---------------- Robot reminder Bubble ----------------
-
-    [Fact]
-    public void Robot_polling_hint_bubble_names_the_age()
-    {
-        var engine = new BubbleEngine(En, () => Now, new Random(1));
-        var bubble = engine.PollingHint(Now.AddHours(-5));
-        Assert.Equal(En.Format("BubblePollingHint", Format.Duration(En, TimeSpan.FromHours(5), compact: false)), bubble.Text);
-        Assert.Contains("5h", bubble.Text);
-
-        Assert.Equal(En["ClaudeNoDataNotice"], engine.PollingHint(null).Text);
     }
 }

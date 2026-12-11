@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows.Threading;
 using QuotaBot.App.Localization;
+using QuotaBot.Core.Antigravity;
 using QuotaBot.Core.Claude;
 using QuotaBot.Core.Codex;
 using QuotaBot.Core.Settings;
@@ -56,11 +57,17 @@ public sealed class UsageHub : IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly SettingsService _settings;
     private readonly bool _noClaudeSpawn;
+    private readonly bool _noAgySpawn;
     private readonly DispatcherTimer _tick;
 
     private CodexSource? _codex;
     private string? _codexHome;
     private bool _codexConnected;
+
+    private AntigravitySource? _antigravity;
+    private (int PollMinutes, string? CliPath, string? Home)? _agyConfig;
+    private bool _agyGeminiConnected;
+    private bool _agyClaudeConnected;
 
     private CancellationTokenSource? _claudeCts;
     private ClaudePollLoop? _claudeLoop;
@@ -90,7 +97,7 @@ public sealed class UsageHub : IDisposable
 
     /// <param name="toast">For the polling auto-disable toast, shown whatever <c>alerts.toast</c> says.</param>
     /// <param name="inflightMarker">The <c>claude-spawn-inflight</c> marker path (null disables it).</param>
-    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast, string? inflightMarker)
+    public UsageHub(Dispatcher dispatcher, SettingsService settings, bool noClaudeSpawn, IToastSink toast, string? inflightMarker, bool noAgySpawn = false)
     {
         _inflightMarker = inflightMarker;
         _markerGate = new InflightMarkerGate(inflightMarker,
@@ -101,6 +108,7 @@ public sealed class UsageHub : IDisposable
         _dispatcher = dispatcher;
         _settings = settings;
         _noClaudeSpawn = noClaudeSpawn;
+        _noAgySpawn = noAgySpawn;
         _toast = toast;
         Tracker = new UsageTracker(settings.Current.Alerts.ThresholdPercent);
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Tick(), dispatcher);
@@ -114,7 +122,14 @@ public sealed class UsageHub : IDisposable
     /// <summary>Raised on the UI thread with each non-empty batch of tracker events (after Apply, Tick or ReportLoggedOut), before <see cref="Updated"/>.</summary>
     public event Action<IReadOnlyList<UsageEvent>>? EventsRaised;
 
-    public bool IsConnected(Provider provider) => provider == Provider.ClaudeCode ? _claudeConnected : _codexConnected;
+    public bool IsConnected(Provider provider) => provider switch
+    {
+        Provider.ClaudeCode => _claudeConnected,
+        Provider.Codex => _codexConnected,
+        Provider.AntigravityGemini => _agyGeminiConnected,
+        Provider.AntigravityClaude => _agyClaudeConnected,
+        _ => false,
+    };
 
     /// <summary>Connected but logged out (the Card shows the /login notice even without a Snapshot).</summary>
     public bool IsLoggedOut(Provider provider) => provider == Provider.ClaudeCode && _claudeConnected && _claudeLoggedOut;
@@ -144,6 +159,7 @@ public sealed class UsageHub : IDisposable
         Tracker.AlertThresholdPercent = s.Alerts.ThresholdPercent;
         ConfigureCodex(s);
         ConfigureClaude(s);
+        ConfigureAntigravity(s);
         Updated?.Invoke();
     }
 
@@ -180,6 +196,81 @@ public sealed class UsageHub : IDisposable
         _codex.RefreshFailed += e => Log.Warn($"codex refresh failed: {e.GetType().Name}: {e.Message}");
         _codex.Start();
         Log.Info($"codex source started: home={home} connected={_codexConnected}");
+    }
+
+    // ---------------- Antigravity ----------------
+
+    private void ConfigureAntigravity(AppSettings s)
+    {
+        if (_noAgySpawn)
+            return;
+
+        var config = (PollMinutes: s.Advanced.AntigravityPollMinutes, CliPath: s.Advanced.AntigravityCliPath, Home: s.Advanced.AntigravityHome);
+        if (_agyConfig == config && _antigravity is not null)
+            return;
+
+        _antigravity?.Dispose();
+        _agyConfig = config;
+        _agyGeminiConnected = false;
+        _agyClaudeConnected = false;
+        Tracker.Forget(Provider.AntigravityGemini);
+        Tracker.Forget(Provider.AntigravityClaude);
+
+        var home = AntigravityPaths.Home(config.Home);
+        var interval = TimeSpan.FromMinutes(config.PollMinutes);
+        _antigravity = new AntigravitySource(home, TimeProvider.System, interval, config.CliPath);
+        _antigravity.Refreshed += result => _dispatcher.BeginInvoke(() => OnAntigravityRefreshed(result));
+        _antigravity.RefreshFailed += e => Log.Warn($"antigravity refresh failed: {e.GetType().Name}: {e.Message}");
+        _antigravity.Start();
+        Log.Info($"antigravity source started: home={home} every={config.PollMinutes}m cli={AntigravityPaths.FindCli(config.CliPath) is not null}");
+    }
+
+    private void OnAntigravityRefreshed(AntigravityCommandResult result)
+    {
+        if (_disposed)
+            return;
+
+        if (result.Outcome == AntigravityCommandOutcome.Ok)
+        {
+            var seen = result.Snapshots.Select(s => s.Provider).ToHashSet();
+            _agyGeminiConnected = seen.Contains(Provider.AntigravityGemini);
+            _agyClaudeConnected = seen.Contains(Provider.AntigravityClaude);
+            SetNotConnected(Provider.AntigravityGemini, _agyGeminiConnected ? null : "Gemini pool absent in agy usage");
+            SetNotConnected(Provider.AntigravityClaude, _agyClaudeConnected ? null : "Claude pool absent in agy usage");
+            if (!_agyGeminiConnected)
+                Tracker.Forget(Provider.AntigravityGemini);
+            if (!_agyClaudeConnected)
+                Tracker.Forget(Provider.AntigravityClaude);
+
+            foreach (var snapshot in result.Snapshots)
+            {
+                Log.Info($"antigravity snapshot ({snapshot.Provider}): {Describe(snapshot)}");
+                ApplySnapshot(snapshot);
+            }
+            if (result.Snapshots.Count == 0)
+                Updated?.Invoke();
+            return;
+        }
+
+        if (result.Outcome == AntigravityCommandOutcome.LoggedOut)
+        {
+            if (_agyGeminiConnected)
+                Emit(Tracker.ReportLoggedOut(Provider.AntigravityGemini));
+            if (_agyClaudeConnected)
+                Emit(Tracker.ReportLoggedOut(Provider.AntigravityClaude));
+            Log.Warn($"antigravity usage: logged out ({result.Detail ?? "-"})");
+            Updated?.Invoke();
+            return;
+        }
+
+        if (result.Outcome == AntigravityCommandOutcome.CliNotFound)
+        {
+            SetNotConnected(Provider.AntigravityGemini, "agy CLI not found");
+            SetNotConnected(Provider.AntigravityClaude, "agy CLI not found");
+            return;
+        }
+
+        Log.Warn($"antigravity usage ({result.Outcome}): {result.Detail ?? "-"}");
     }
 
     // ---------------- Claude ----------------
@@ -550,5 +641,6 @@ public sealed class UsageHub : IDisposable
         StopClaudeLoop();
         StopCacheSource();
         _codex?.Dispose();
+        _antigravity?.Dispose();
     }
 }

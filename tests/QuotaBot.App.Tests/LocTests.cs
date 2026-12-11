@@ -20,14 +20,9 @@ public sealed class LocTests
     {
         string[] keys =
         [
-            "BubbleHoverLine", "BubbleHoverFresh", "BubbleHoverCodexStale",
-            "BubbleStep", "BubbleAlert", "BubbleReset", "BubbleConnected", "BubbleLoggedOut", "BubbleNoData",
-            "BubbleChill1", "BubbleChill2", "BubbleChill3", "BubbleChill4",
-            "BubbleSweat1", "BubbleSweat2", "BubbleSweat3", "BubbleSweatOther",
-            "BubblePanic1", "BubblePanic2", "BubblePanicOther",
-            "BubbleWeekly", "BubbleWeeklyPace",
+            "BubbleAlert", "BubbleReset", "LabelWeekShort",
             "UpdatesNotConfigured", "UpdateUpToDate", "UpdateReady", "UpdateNotInstalled", "UpdateFailed", "RestartToUpdate", "UpdateChecking", "UpdateDownloading", "LabelWindow",
-            "ClaudeStaleHint", "ClaudeNoDataNotice", "PollingLink", "BubblePollingHint", "PollingIntroBalloon",
+            "ClaudeStaleHint", "ClaudeNoDataNotice", "PollingLink", "PollingIntroBalloon",
             "ClaudeCliSignedOutNotice", "ClaudeCliNotFoundNotice", "ClaudePollingAutoDisabled",
             "ClaudeWaitingNotice", "ClaudePollingPausedNotice", "ConsentTitle", "ConsentBody1", "ConsentBody2", "ConsentTurnOn", "ConsentCancel",
         ];

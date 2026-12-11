@@ -77,15 +77,38 @@ public sealed class PlacementTests
         Assert.Equal(1040, px.Height, 6);
     }
 
-    [Theory]
-    [InlineData(1, 1.0, 96)]
-    [InlineData(1, 1.25, 76.8)]
-    [InlineData(1, 1.5, 64)]
-    [InlineData(2, 1.5, 128)]
-    [InlineData(1, 2.0, 48)]
-    [InlineData(2, 2.0, 96)]
-    [InlineData(2, 1.25, 153.6)]
-    [InlineData(2, 1.0, 192)]
-    public void Robot_is_sized_in_device_pixels(int scale, double dpi, double expectedDip) =>
-        Assert.Equal(expectedDip, Placement.RobotDip(scale, dpi), 6);
+    [Fact]
+    public void Should_expand_up_near_bottom_and_down_near_top()
+    {
+        var work = new Rect(0, 0, 1920, 1040);
+
+        Assert.False(Placement.ShouldExpandUp(Anchor.TopRight, offsetY: 24, collapsedHeight: 46, work));
+        Assert.True(Placement.ShouldExpandUp(Anchor.BottomRight, offsetY: 24, collapsedHeight: 46, work));
+        Assert.True(Placement.ShouldExpandUp(Anchor.BottomLeft, offsetY: 12, collapsedHeight: 46, work));
+
+        // Top anchor dragged/edited near the bottom edge still expands upward so it doesn't hit the taskbar.
+        Assert.True(Placement.ShouldExpandUp(Anchor.TopLeft, offsetY: 960, collapsedHeight: 46, work));
+        // Bottom anchor near the very top edge falls back to downward expansion.
+        Assert.False(Placement.ShouldExpandUp(Anchor.BottomLeft, offsetY: 970, collapsedHeight: 46, work));
+    }
+
+    [Fact]
+    public void Place_widget_keeps_strip_coordinates_fixed_during_upward_and_downward_expansion()
+    {
+        var work = new Rect(0, 0, 1920, 1040);
+        const double collapsedH = 46;
+        const double expandedH = 92;
+
+        // Bottom-anchored: detail opens upward above strip; window bottom stays fixed so strip stays at [970..1016].
+        var bottomCollapsed = Placement.PlaceWidget(Anchor.BottomLeft, 16, 24, new Size(500, collapsedH), collapsedH, expandUp: true, work);
+        var bottomExpanded = Placement.PlaceWidget(Anchor.BottomLeft, 16, 24, new Size(500, expandedH), collapsedH, expandUp: true, work);
+        Assert.Equal(bottomCollapsed.Bottom, bottomExpanded.Bottom, 6);
+        Assert.Equal(bottomCollapsed.Top, bottomExpanded.Bottom - collapsedH, 6);
+
+        // Top-anchored: detail opens downward below strip; window top stays fixed so strip stays at [24..70].
+        var topCollapsed = Placement.PlaceWidget(Anchor.TopRight, 24, 24, new Size(500, collapsedH), collapsedH, expandUp: false, work);
+        var topExpanded = Placement.PlaceWidget(Anchor.TopRight, 24, 24, new Size(500, expandedH), collapsedH, expandUp: false, work);
+        Assert.Equal(topCollapsed.Top, topExpanded.Top, 6);
+        Assert.Equal(topCollapsed.Right, topExpanded.Right, 6);
+    }
 }

@@ -37,11 +37,10 @@ public sealed class SettingsStore
 
     private static readonly int[] Opacities = [50, 70, 85, 100]; // ascending: a tie snaps down
     private static readonly int[] Thresholds = [70, 80, 90, 95];
-    private static readonly int[] Scales = [1, 2];
-    private static readonly int[] BubbleIntervals = [0, 15, 30, 60];
     private static readonly string[] Languages = ["system", "en", "zh-Hant"];
     private static readonly string[] LogLevels = ["info", "debug"];
     private const int MinClaudePollMinutes = 5;
+    private const int MinAntigravityPollMinutes = 5;
 
     private readonly string _path;
     private readonly int _currentVersion;
@@ -160,7 +159,8 @@ public sealed class SettingsStore
         s.Providers ??= new();
         s.Providers.ClaudeCode ??= new();
         s.Providers.Codex ??= new();
-        s.Robot ??= new();
+        s.Providers.AntigravityGemini ??= new();
+        s.Providers.AntigravityClaude ??= new();
         s.Alerts ??= new();
         s.Updates ??= new();
         s.Hints ??= new();
@@ -173,12 +173,10 @@ public sealed class SettingsStore
         s.Opacity = Opacities.MinBy(o => Math.Abs(o - s.Opacity));
         if (!Thresholds.Contains(s.Alerts.ThresholdPercent))
             s.Alerts.ThresholdPercent = 90;
-        if (!Scales.Contains(s.Robot.Scale))
-            s.Robot.Scale = 1;
-        if (!BubbleIntervals.Contains(s.Robot.BubbleIntervalMinutes))
-            s.Robot.BubbleIntervalMinutes = 15;
         if (s.Advanced.ClaudePollMinutes < MinClaudePollMinutes)
             s.Advanced.ClaudePollMinutes = MinClaudePollMinutes;
+        if (s.Advanced.AntigravityPollMinutes < MinAntigravityPollMinutes)
+            s.Advanced.AntigravityPollMinutes = MinAntigravityPollMinutes;
         // Polling only ever runs after the consent dialog (decision 020).
         if (s.Providers.ClaudeCode.Polling && s.Providers.ClaudeCode.PollingConsentAt is null)
         {

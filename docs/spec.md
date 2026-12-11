@@ -1,6 +1,6 @@
 # QuotaBot v1 — build spec
 
-QuotaBot is an always-on-top Windows desktop widget that shows how much of the user's **Claude Code** and **Codex** plan quota is used. It is controlled from a tray icon and has three Views: Strip, Card, and an animated Robot.
+QuotaBot is an always-on-top Windows desktop widget that shows how much of the user's **Claude Code**, **Codex**, and **Antigravity** (**Gemini** & **Claude**) plan quota is used. It is controlled from a tray icon and renders as a compact concentric dual-ring strip with a hover detail bar.
 
 This spec is the destination of the wayfinding map (`docs/wayfinder/map.md`). Every decision traces to a ticket in `docs/wayfinder/tickets/`, quoted by name. Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md); this spec uses those terms: Provider, Connected, Usage, Window, Reset, Snapshot, Stale, Alert, View, Strip, Card, Robot, Mood, Bubble, Claude usage polling.
 
@@ -15,8 +15,8 @@ Companion documents, which are part of this spec:
 
 **In v1**
 - Windows 10 1903+ and Windows 11, x64. The app is .NET 10 WPF, distributable to anyone, and installed per-user with Velopack.
-- Two Providers: **Codex**, read from local rollout files; and **Claude Code**, read from Claude Code's own cache, with opt-in Claude usage polling (§3.2).
-- Three Views: Strip, Card and Robot. Tray-controlled. UI in English and 繁中 (書面語).
+- Providers: **Codex**, read from local rollout files; **Claude Code**, read from Claude Code's own cache with opt-in Claude usage polling (§3.2); and **Antigravity Gemini** + **Antigravity Claude**, read automatically via `agy usage --json`.
+- Compact concentric dual-ring strip UI with hover detail bar. Tray-controlled. UI in English and 繁中 (書面語).
 - Alerts (toast plus Robot animation), auto-update from GitHub Releases, Start with Windows.
 - Unsigned installer, with a README section on SmartScreen and Smart App Control. Public repo, MIT.
 
@@ -159,7 +159,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
   - Ctrl does not work while an elevated window has focus.
 - **Theme** follows Windows app mode by default (`system`), or is forced dark or light.
 - **Opacity** is 100, 85, 70 or 50% and applies to the panel background. Text and the Robot stay opaque.
-- Provider order is Claude Code, then Codex. Hidden or un-Connected Providers are omitted.
+- Provider order is Claude Code, Codex, Antigravity Gemini, Antigravity Claude. Hidden or un-Connected Providers are omitted.
 
 ### 4.2 Strip and Card: the Rings design
 

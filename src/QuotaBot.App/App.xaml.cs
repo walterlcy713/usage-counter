@@ -16,11 +16,11 @@ using QuotaBot.Core.Usage;
 namespace QuotaBot.App;
 
 /// <summary>
-/// Command-line switches. <c>--smoke</c>, <c>--no-claude-spawn</c>, <c>--render-snapshots</c>, <c>--view</c>,
-/// <c>--bubble-every-seconds</c> and <c>--toast-test</c> are dev switches.
+/// Command-line switches. <c>--smoke</c>, <c>--no-claude-spawn</c>, <c>--no-agy-spawn</c>,
+/// <c>--render-snapshots</c> and <c>--toast-test</c> are dev switches.
 /// </summary>
 internal sealed record StartupArgs(string SettingsPath, int? SmokeSeconds, bool NoClaudeSpawn, string? RenderSnapshotsDir,
-    View? ViewOverride = null, int? BubbleEverySeconds = null, bool ToastTest = false)
+    bool ToastTest = false, bool NoAgySpawn = false)
 {
     public static StartupArgs Parse(string[] args)
     {
@@ -35,9 +35,8 @@ internal sealed record StartupArgs(string SettingsPath, int? SmokeSeconds, bool 
             int.TryParse(Value("--smoke"), out var seconds) ? seconds : null,
             args.Contains("--no-claude-spawn"),
             Value("--render-snapshots") is { } dir ? Path.GetFullPath(dir) : null,
-            Enum.TryParse<View>(Value("--view"), ignoreCase: true, out var view) ? view : null,
-            int.TryParse(Value("--bubble-every-seconds"), out var bubble) && bubble > 0 ? bubble : null,
-            args.Contains("--toast-test"));
+            args.Contains("--toast-test"),
+            args.Contains("--no-agy-spawn"));
     }
 }
 
@@ -55,9 +54,7 @@ public partial class App : Application
     private TrayService? _tray;
     private readonly WidgetVm _vm = new();
     private UpdateService? _updates;
-    private RobotController? _robot;
     private AlertService? _alerts;
-    private BubbleEngine? _bubbles;
     private ClaudeReminders? _reminders;
     private bool _introDue;
     private bool? _lastRemind;
@@ -130,25 +127,15 @@ public partial class App : Application
         _vm.TurnOnPollingCommand = new RelayCommand(RequestPollingOn);
         // Smoke runs keep the in-flight marker next to their temp settings, like their logs.
         var inflightMarker = Path.Combine(_args.SmokeSeconds is null ? AppPaths.Root : settingsDir, Core.Claude.ClaudeSpawnMarker.FileName);
-        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn, new ToastService(), inflightMarker);
+        _hub = new UsageHub(Dispatcher, _settings, _args.NoClaudeSpawn, new ToastService(), inflightMarker, _args.NoAgySpawn);
         _hub.Updated += Refresh;
         _hub.EventsRaised += OnUsageEvents;
 
         _widget = new WidgetWindow(_vm, _settings);
-        _widget.IsVisibleChanged += (_, _) =>
-        {
-            _tray?.Rebuild();
-            UpdateRobotActive();
-        };
+        _widget.IsVisibleChanged += (_, _) => _tray?.Rebuild();
         _widget.DpiChanged += (_, _) => Refresh();
 
-        _bubbles = new BubbleEngine(Loc.Instance, () => DateTimeOffset.Now, new Random());
-        _robot = new RobotController(_widget.Panel.Robot, RobotSprites.LoadDefault(), _bubbles,
-            () => _hub.Tracker.Mood(DateTimeOffset.Now, ShownProviders()), BubbleViews, ShownProviders, () => DateTimeOffset.Now,
-            verbose: _args.SmokeSeconds is not null, reminder: RobotPollingHint);
-        _widget.Clicked += _robot.OnClicked;
-        _alerts = new AlertService(() => _settings.Current.Alerts, new ToastService(), e => _bubbles.EventLine(e, AllViews()));
-        ApplyBubbleInterval();
+        _alerts = new AlertService(() => _settings.Current.Alerts, new ToastService(), e => AlertText.EventLine(Loc.Instance, e, AllViews()));
 
         Refresh();
         _widget.Show();
@@ -215,7 +202,6 @@ public partial class App : Application
         _shuttingDown = true;
         try
         {
-            _robot?.Dispose();
             _updates?.Dispose();
             _hub?.Dispose();
             _tray?.Dispose();
@@ -238,7 +224,6 @@ public partial class App : Application
             return;
         Log.DebugEnabled = _settings.Current.Advanced.LogLevel == "debug";
         ApplyLanguage();
-        ApplyBubbleInterval();
         _hub?.Reconfigure();
         _widget?.ApplySettings();
         Refresh();
@@ -268,12 +253,7 @@ public partial class App : Application
         var providers = ProviderVm.Build(Loc.Instance, _hub.Tracker.Views(now, shown), now,
             noticeOnly: shown.Where(_hub.IsLoggedOut).ToList(),
             claude: new ClaudeExtras(claudeShown, remind, _hub.ClaudeNoticeKey));
-        var dpi = _widget?.DpiScale ?? 1.0;
-        var view = CurrentView();
-        _vm.Set(providers, view, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"],
-            Placement.RobotDip(s.Robot.Scale, dpi));
-        _robot?.OnUpdated();
-        UpdateRobotActive();
+        _vm.Set(providers, ThemeService.IsDark(s.Theme), s.Opacity, Loc.Instance["NotConnected"]);
         TryShowPollingIntro();
     }
 
@@ -322,19 +302,9 @@ public partial class App : Application
             $"shown={claudeShown} snapshotAge={age})");
     }
 
-    /// <summary>The Robot's reminder Bubble, at most once per 24 h (persisted in hints.lastPollingHintAt).</summary>
-    private Bubble? RobotPollingHint()
-    {
-        if (_hub is null || _reminders is null || _bubbles is null || !ShownProviders().Contains(Provider.ClaudeCode))
-            return null;
-        var observed = _hub.ClaudeObservedAt;
-        if (!_reminders.TryTakeRobotHint(observed))
-            return null;
-        Log.Info("claude polling reminder: robot hint bubble");
-        return _bubbles.PollingHint(observed);
-    }
+    private IReadOnlyList<Provider> ShownProviders() =>
+        _hub is null || _settings is null ? [] : ProviderVm.Shown(_settings.Current, _hub.IsConnected);
 
-    /// <summary>The one-time first-run tray balloon, once Claude is Connected (persisted in hints.pollingIntroShown).</summary>
     private void TryShowPollingIntro()
     {
         if (!_introDue || _hub is null || _tray is null || _reminders is null || _shuttingDown)
@@ -347,36 +317,15 @@ public partial class App : Application
         Log.Info($"polling intro balloon shown: {message}");
     }
 
-    /// <summary>The settings View, unless <c>--view</c> overrides it for this run.</summary>
-    private View CurrentView() => _args.ViewOverride ?? _settings!.Current.View;
-
-    private void UpdateRobotActive() =>
-        _robot?.SetActive(!_shuttingDown && _widget is { IsVisible: true } && CurrentView() == View.Robot);
-
-    private void ApplyBubbleInterval()
-    {
-        if (_bubbles is null || _settings is null)
-            return;
-        _bubbles.Interval = BubbleEngine.IntervalFrom(_settings.Current.Robot.BubbleIntervalMinutes, _args.BubbleEverySeconds);
-    }
-
-    /// <summary>The Providers shown in the widget (Connected and visible): the one set Mood and Bubbles use.</summary>
-    private IReadOnlyList<Provider> ShownProviders() =>
-        _hub is null || _settings is null ? [] : ProviderVm.Shown(_settings.Current, _hub.IsConnected);
-
-    private IReadOnlyList<ProviderView> BubbleViews() =>
-        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, ShownProviders());
-
     private IReadOnlyList<ProviderView> AllViews() =>
-        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, [Provider.ClaudeCode, Provider.Codex]);
+        _hub is null ? [] : _hub.Tracker.Views(DateTimeOffset.Now, Enum.GetValues<Provider>());
 
-    /// <summary>Tracker events: toasts, Robot one-shots and the event Bubble.</summary>
+    /// <summary>Tracker events: toasts.</summary>
     private void OnUsageEvents(IReadOnlyList<UsageEvent> events)
     {
         if (_shuttingDown)
             return;
         _alerts?.Handle(events);
-        _robot?.OnEvents(events);
     }
 
     private static string Version() =>
@@ -451,7 +400,6 @@ public partial class App : Application
     {
         Log.Info($"shutdown: {reason}");
         _shuttingDown = true;
-        _robot?.Dispose();
         _updates?.Dispose();
         _hub?.Dispose();
         _tray?.Dispose();

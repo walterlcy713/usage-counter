@@ -2,8 +2,6 @@ using QuotaBot.Core.Usage;
 
 namespace QuotaBot.Core.Tracking;
 
-public enum Mood { Chill, Sweat, Panic, Sleep }
-
 public enum WindowKind { FiveHour, Week, Other }
 
 /// <param name="Model">Per-model weekly scope, e.g. "Sonnet"; null for general Windows.</param>
@@ -80,6 +78,12 @@ public sealed class UsageTracker(int alertThresholdPercent)
             // A Window first seen without a Reset time adopts the first one reported.
             if (instance.ResetsAt is null && window.ResetsAt is not null)
                 instance.ResetsAt = window.ResetsAt;
+            else if (instance.ResetsAt is not null && window.ResetsAt is null && used == 0)
+            {
+                if (!instance.ResetReported)
+                    events.Add(new ResetOccurred(provider, window.Id));
+                instance = state.Windows[window.Id] = new InstanceState(null);
+            }
             else if (window.ResetsAt - instance.ResetsAt > ResetJitter)
             {
                 if (!instance.ResetReported)
@@ -147,23 +151,6 @@ public sealed class UsageTracker(int alertThresholdPercent)
                 _loggedOut.Contains(provider)));
         }
         return views;
-    }
-
-    public Mood Mood(DateTimeOffset now, IEnumerable<Provider> connected)
-    {
-        var views = Views(now, connected.Distinct());
-        if (views.Count == 0)
-            return Tracking.Mood.Sleep;
-
-        var fiveHour = views.SelectMany(v => v.Windows)
-            .Where(w => w.Kind == WindowKind.FiveHour && w.Model is null)
-            .Select(w => w.UsedPercent)
-            .ToList();
-        if (fiveHour.Count == 0)
-            return Tracking.Mood.Chill;
-
-        var max = fiveHour.Max();
-        return max < 50 ? Tracking.Mood.Chill : max < 80 ? Tracking.Mood.Sweat : Tracking.Mood.Panic;
     }
 
     private static WindowView? StripWindow(IReadOnlyList<WindowView> windows)
