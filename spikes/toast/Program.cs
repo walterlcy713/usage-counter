@@ -5,9 +5,9 @@ using System.Runtime.InteropServices.ComTypes;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
-const string Aumid = "QuotaBot.Spike";
+const string Aumid = "UsageCounter.Spike";
 bool withShortcut = !args.Contains("--no-shortcut");
-string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "QuotaBot Spike.lnk");
+string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UsageCounter Spike.lnk");
 int exit = 0;
 
 Console.WriteLine($"mode={(withShortcut ? "with-shortcut" : "no-shortcut")} aumid={Aumid}");
@@ -20,7 +20,7 @@ try
     Console.WriteLine($"SetCurrentProcessExplicitAppUserModelID hr=0x{Native.SetCurrentProcessExplicitAppUserModelID(Aumid):X8}");
 
     var xml = new XmlDocument();
-    xml.LoadXml("<toast><visual><binding template=\"ToastGeneric\"><text>QuotaBot spike</text><text>Claude 5h passed 90%</text></binding></visual></toast>");
+    xml.LoadXml("<toast><visual><binding template=\"ToastGeneric\"><text>UsageCounter spike</text><text>Claude 5h passed 90%</text></binding></visual></toast>");
     var toast = new ToastNotification(xml);
     toast.Failed += (_, e) => Console.WriteLine($"toast.Failed: 0x{e.ErrorCode.HResult:X8} {e.ErrorCode.Message}");
     var notifier = ToastNotificationManager.CreateToastNotifier(Aumid);

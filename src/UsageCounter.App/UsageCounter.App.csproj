@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>UsageCounter</AssemblyName>
+    <RootNamespace>UsageCounter.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en;zh-Hant</SatelliteResourceLanguages>
+    <StartupObject>UsageCounter.App.Program</StartupObject>
+    <!-- build/pack.ps1 overrides with -p:Version=X.Y.Z -->
+    <Version>0.0.0-dev</Version>
+    <!-- The GitHub repo the updater checks; CI stamps it with -p:UsageCounterRepoUrl=... Empty = updates not configured. -->
+    <UsageCounterRepoUrl Condition="'$(UsageCounterRepoUrl)' == ''"></UsageCounterRepoUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Velopack needs a custom Main (Program.cs), so App.xaml is a plain Page. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <AssemblyMetadata Include="UsageCounterRepoUrl" Value="$(UsageCounterRepoUrl)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UsageCounter.App.Tests" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UsageCounter.Core\UsageCounter.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>

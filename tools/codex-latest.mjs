@@ -1,4 +1,4 @@
-// Independent reference for `QuotaBot.Probe --codex-once`: scans every Codex rollout fully,
+// Independent reference for `UsageCounter.Probe --codex-once`: scans every Codex rollout fully,
 // forward, and prints the greatest-timestamp qualifying token_count as one JSON line.
 //
 //   node tools/codex-latest.mjs [codexHome]

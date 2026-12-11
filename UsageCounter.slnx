@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UsageCounter.App/UsageCounter.App.csproj" />
+    <Project Path="src/UsageCounter.Core/UsageCounter.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UsageCounter.App.Tests/UsageCounter.App.Tests.csproj" />
+    <Project Path="tests/UsageCounter.Core.Tests/UsageCounter.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/UsageCounter.Probe/UsageCounter.Probe.csproj" />
+  </Folder>
+</Solution>

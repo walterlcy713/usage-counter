@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Label5h" xml:space="preserve"><value>5小時</value></data>
+  <data name="LabelWeek" xml:space="preserve"><value>本週</value></data>
+  <data name="LabelWeekShort" xml:space="preserve"><value>週</value></data>
+  <data name="LabelDays" xml:space="preserve"><value>{0}日</value></data>
+  <data name="LabelHours" xml:space="preserve"><value>{0}小時</value></data>
+  <data name="DurDH" xml:space="preserve"><value>{0}日{1}小時</value></data>
+  <data name="DurD" xml:space="preserve"><value>{0}日</value></data>
+  <data name="DurHM" xml:space="preserve"><value>{0}小時{1:00}分</value></data>
+  <data name="DurM" xml:space="preserve"><value>{0}分</value></data>
+  <data name="CDurDH" xml:space="preserve"><value>{0}日{1}時</value></data>
+  <data name="CDurD" xml:space="preserve"><value>{0}日</value></data>
+  <data name="CDurHM" xml:space="preserve"><value>{0}時{1:00}分</value></data>
+  <data name="CDurM" xml:space="preserve"><value>{0}分</value></data>
+  <data name="Reset" xml:space="preserve"><value>已重置</value></data>
+  <data name="UpdatedAgo" xml:space="preserve"><value>{0}前更新</value></data>
+  <data name="JustNow" xml:space="preserve"><value>剛剛更新</value></data>
+  <data name="StaleTip" xml:space="preserve"><value>其他裝置的用量可能未計入</value></data>
+  <data name="LoggedOutNotice" xml:space="preserve"><value>Claude Code 好像登出了，請執行 /login</value></data>
+  <data name="NotConnected" xml:space="preserve"><value>未連接</value></data>
+  <data name="ProviderClaude" xml:space="preserve"><value>Claude</value></data>
+  <data name="ProviderCodex" xml:space="preserve"><value>Codex</value></data>
+  <data name="ProviderAgyGemini" xml:space="preserve"><value>AGY Gemini</value></data>
+  <data name="ProviderAgyClaude" xml:space="preserve"><value>AGY Claude</value></data>
+  <data name="ProviderAntigravityGemini" xml:space="preserve"><value>Antigravity Gemini</value></data>
+  <data name="ProviderAntigravityClaude" xml:space="preserve"><value>Antigravity Claude</value></data>
+  <data name="Show" xml:space="preserve"><value>顯示</value></data>
+  <data name="Hide" xml:space="preserve"><value>隱藏</value></data>
+  <data name="Providers" xml:space="preserve"><value>服務</value></data>
+  <data name="ProviderClaudeCode" xml:space="preserve"><value>Claude Code</value></data>
+  <data name="ClaudePolling" xml:space="preserve"><value>Claude 用量輪詢</value></data>
+  <data name="PollingNote" xml:space="preserve"><value>向 Claude Code 查詢方案用量（使用 Claude Code 自身的登入）</value></data>
+  <data name="AlwaysOnTop" xml:space="preserve"><value>永遠置頂</value></data>
+  <data name="ClickThrough" xml:space="preserve"><value>點擊穿透（按住 Ctrl 互動）</value></data>
+  <data name="Opacity" xml:space="preserve"><value>不透明度</value></data>
+  <data name="Theme" xml:space="preserve"><value>主題</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="Dark" xml:space="preserve"><value>深色</value></data>
+  <data name="Light" xml:space="preserve"><value>淺色</value></data>
+  <data name="Alerts" xml:space="preserve"><value>提醒</value></data>
+  <data name="Threshold" xml:space="preserve"><value>門檻</value></data>
+  <data name="Toast" xml:space="preserve"><value>通知</value></data>
+  <data name="ResetToast" xml:space="preserve"><value>重置通知</value></data>
+  <data name="Language" xml:space="preserve"><value>語言</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="English" xml:space="preserve"><value>English</value></data>
+  <data name="TraditionalChinese" xml:space="preserve"><value>繁體中文</value></data>
+  <data name="StartWithWindows" xml:space="preserve"><value>開機時啟動</value></data>
+  <data name="CheckForUpdates" xml:space="preserve"><value>檢查更新</value></data>
+  <data name="Exit" xml:space="preserve"><value>結束</value></data>
+  <data name="BubbleAlert" xml:space="preserve"><value>注意！{0} {1} 已超過 {2}%。</value></data>
+  <data name="BubbleReset" xml:space="preserve"><value>{0} {1} 已重置，額度回滿！🎉</value></data>
+  <data name="UpdatesNotConfigured" xml:space="preserve"><value>未設定更新</value></data>
+  <data name="UpdateUpToDate" xml:space="preserve"><value>UsageCounter 已是最新版本。</value></data>
+  <data name="UpdateReady" xml:space="preserve"><value>更新 {0} 已準備好，重新啟動即可更新。</value></data>
+  <data name="UpdateNotInstalled" xml:space="preserve"><value>只有已安裝的版本才能更新。</value></data>
+  <data name="UpdateFailed" xml:space="preserve"><value>檢查更新失敗。</value></data>
+  <data name="RestartToUpdate" xml:space="preserve"><value>重新啟動以更新 (v{0})</value></data>
+  <data name="LabelWindow" xml:space="preserve"><value>時段</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>正在檢查更新…</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>正在下載更新…</value></data>
+  <data name="ClaudeStaleHint" xml:space="preserve"><value>數字可能已過時。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。</value></data>
+  <data name="ClaudeNoDataNotice" xml:space="preserve"><value>尚未有 Claude 用量。可開啟 Claude 用量輪詢，或在 Claude Code 執行 /usage。</value></data>
+  <data name="PollingLink" xml:space="preserve"><value>開啟輪詢</value></data>
+  <data name="PollingIntroBalloon" xml:space="preserve"><value>UsageCounter 從 Claude Code 的快取顯示 Claude 數字，只會在 Claude Code 查詢用量時更新。如需即時數字，請在系統匣開啟 Claude 用量輪詢。</value></data>
+  <data name="ClaudeCliSignedOutNotice" xml:space="preserve"><value>Claude Code CLI 未登入，請執行 claude 再輸入 /login（Desktop 的登入是分開的）。</value></data>
+  <data name="ClaudeCliNotFoundNotice" xml:space="preserve"><value>找不到 Claude Code CLI，輪詢已暫停。</value></data>
+  <data name="ClaudePollingAutoDisabled" xml:space="preserve"><value>已關閉 Claude 用量輪詢：UsageCounter 查詢用量時 Claude Code CLI 被登出了。請用 /login 重新登入，Desktop 應用程式不受影響。</value></data>
+  <data name="ConsentTitle" xml:space="preserve"><value>開啟 Claude 用量輪詢？</value></data>
+  <data name="ConsentBody1" xml:space="preserve"><value>UsageCounter 會每 {0} 分鐘最多執行一次你的 Claude Code CLI（claude -p "/usage"）以更新方案用量。它使用 Claude Code 自身的登入及網絡設定，UsageCounter 不會接觸你的憑證。</value></data>
+  <data name="ConsentBody2" xml:space="preserve"><value>已知風險：Claude Code 的一個錯誤（#95822）偶爾會令 CLI 在檢查期間被登出。如發生，UsageCounter 會自動關閉輪詢並通知你，請用 /login 重新登入。Claude Desktop 及 VS Code 的登入不受影響。</value></data>
+  <data name="ConsentTurnOn" xml:space="preserve"><value>開啟</value></data>
+  <data name="ConsentCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="ClaudeWaitingNotice" xml:space="preserve"><value>正在等待 Claude 用量…</value></data>
+  <data name="ClaudePollingPausedNotice" xml:space="preserve"><value>Claude 用量輪詢已暫停：上次檢查中斷後，UsageCounter 未能確認 Claude Code CLI 的登入狀態，下次啟動時會再檢查。</value></data>
+</root>

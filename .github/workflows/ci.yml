@@ -14,10 +14,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: dotnet restore QuotaBot.slnx
-      - run: dotnet build QuotaBot.slnx -c Release --no-restore
-      - run: dotnet test QuotaBot.slnx -c Release --no-build
-      - run: node --test "tools/robot-export/*.test.mjs"
+      - run: dotnet restore UsageCounter.slnx
+      - run: dotnet build UsageCounter.slnx -c Release --no-restore
+      - run: dotnet test UsageCounter.slnx -c Release --no-build

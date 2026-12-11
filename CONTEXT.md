@@ -1,4 +1,4 @@
-# QuotaBot
+# UsageCounter
 
 An always-on-top Windows desktop widget showing how much of each AI coding tool's plan quota the user has consumed, so they can pace their work against limits.
 

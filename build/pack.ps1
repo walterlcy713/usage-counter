@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes QuotaBot self-contained for win-x64 and packs a Velopack release into releases/.
+  Publishes UsageCounter self-contained for win-x64 and packs a Velopack release into releases/.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File build/pack.ps1 -Version 0.1.0
 #>
@@ -19,7 +19,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Command) {
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $repoRoot 'src\QuotaBot.App\QuotaBot.App.csproj'
+$project = Join-Path $repoRoot 'src\UsageCounter.App\UsageCounter.App.csproj'
 $publishDir = Join-Path $repoRoot 'publish'
 $releasesDir = Join-Path $repoRoot 'releases'
 
@@ -31,12 +31,12 @@ try {
 
     Invoke-Step 'dotnet publish' {
         dotnet publish $project -c $Configuration -r win-x64 --self-contained true `
-            "-p:Version=$Version" "-p:QuotaBotRepoUrl=$RepoUrl" -o $publishDir
+            "-p:Version=$Version" "-p:UsageCounterRepoUrl=$RepoUrl" -o $publishDir
     }
 
     Invoke-Step 'vpk pack' {
-        dotnet vpk pack --packId QuotaBot --packTitle QuotaBot --packVersion $Version `
-            --packDir $publishDir --mainExe QuotaBot.exe --shortcuts 'StartMenuRoot,Startup' `
+        dotnet vpk pack --packId UsageCounter --packTitle UsageCounter --packVersion $Version `
+            --packDir $publishDir --mainExe UsageCounter.exe --shortcuts 'StartMenuRoot,Startup' `
             --outputDir $releasesDir
     }
 

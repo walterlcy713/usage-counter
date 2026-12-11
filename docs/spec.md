@@ -1,6 +1,6 @@
-# QuotaBot v1 — build spec
+# UsageCounter v1 — build spec
 
-QuotaBot is an always-on-top Windows desktop widget that shows how much of the user's **Claude Code**, **Codex**, and **Antigravity** (**Gemini** & **Claude**) plan quota is used. It is controlled from a tray icon and renders as a compact concentric dual-ring strip with a hover detail bar.
+UsageCounter is an always-on-top Windows desktop widget that shows how much of the user's **Claude Code**, **Codex**, and **Antigravity** (**Gemini** & **Claude**) plan quota is used. It is controlled from a tray icon and renders as a compact concentric dual-ring strip with a hover detail bar.
 
 This spec is the destination of the wayfinding map (`docs/wayfinder/map.md`). Every decision traces to a ticket in `docs/wayfinder/tickets/`, quoted by name. Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md); this spec uses those terms: Provider, Connected, Usage, Window, Reset, Snapshot, Stale, Alert, View, Strip, Card, Robot, Mood, Bubble, Claude usage polling.
 
@@ -25,13 +25,13 @@ Companion documents, which are part of this spec:
 - Multiple accounts per Provider.
 - Mac or Linux UI (but the Core stays portable).
 - Token counts or cost.
-- QuotaBot calling any usage API itself: OAuth endpoints, claude.ai, `wham/usage`, cookies.
+- UsageCounter calling any usage API itself: OAuth endpoints, claude.ai, `wham/usage`, cookies.
 - Robot walking around the desktop.
 - Code signing. Post-v1 signing is revisited after release; SignPath terms are in "Is shipping v1 unsigned still acceptable?".
 
 **Privacy**
 - No telemetry and no crash reporting.
-- The only network traffic QuotaBot itself makes is the update check.
+- The only network traffic UsageCounter itself makes is the update check.
 - Claude usage polling is off by default. When the user turns it on, it runs the user's own `claude` CLI, which talks to Anthropic as it normally does, with Claude Code's own sign-in and proxy settings.
 
 ---
@@ -39,19 +39,19 @@ Companion documents, which are part of this spec:
 ## 2. Architecture
 
 ```
-QuotaBot.slnx
-├─ src/QuotaBot.Core        net10.0 class library, no UI and no Windows-only APIs
+UsageCounter.slnx
+├─ src/UsageCounter.Core        net10.0 class library, no UI and no Windows-only APIs
 │   ├─ Usage/               Snapshot, Window, Provider, SnapshotSource   (exists)
 │   ├─ Claude/              Claude usage polling                         (exists, see §3.2)
 │   ├─ Codex/               Codex rollout reader                         (exists, r1, §3.1)
 │   ├─ Tracking/            per-Provider state, Reset handling, events   (exists, r1, §3.3)
 │   └─ Settings/            schema v1, load/save/migrate                 (exists, r1, docs/settings.md)
-├─ src/QuotaBot.App         net10.0-windows WPF exe: windows, Views, tray, toasts, Robot runtime
-├─ tests/QuotaBot.Core.Tests
-└─ tools/QuotaBot.Probe     headless soak runner                         (exists)
+├─ src/UsageCounter.App         net10.0-windows WPF exe: windows, Views, tray, toasts, Robot runtime
+├─ tests/UsageCounter.Core.Tests
+└─ tools/UsageCounter.Probe     headless soak runner                         (exists)
 ```
 
-- **Core** must stay free of WPF and Win32 so a future Mac or Linux UI can reuse it ("What is QuotaBot's product shape?").
+- **Core** must stay free of WPF and Win32 so a future Mac or Linux UI can reuse it ("What is UsageCounter's product shape?").
 - **App packages**:
   - `H.NotifyIcon.Wpf` 2.4.1 for the tray;
   - `Velopack` for install and update;
@@ -61,7 +61,7 @@ QuotaBot.slnx
   1. Each Provider source produces Snapshots.
   2. `Tracking` keeps the latest Snapshot per Provider, applies the Reset and display rules, and raises events.
   3. The App renders the current View and turns events into Bubbles, Robot animations and toasts.
-- **Files**: everything lives under `%LOCALAPPDATA%\QuotaBot\`:
+- **Files**: everything lives under `%LOCALAPPDATA%\UsageCounter\`:
   - `current\`: Velopack install;
   - `settings.json`;
   - `logs\`;
@@ -71,7 +71,7 @@ QuotaBot.slnx
 
 ## 3. Data
 
-### 3.1 Codex source (exists in `src/QuotaBot.Core/Codex`)
+### 3.1 Codex source (exists in `src/UsageCounter.Core/Codex`)
 
 Source: "What are the semantics of Codex's rate_limits?"
 
@@ -95,7 +95,7 @@ Source: "What are the semantics of Codex's rate_limits?"
 
 ### 3.2 Claude source: cache by default, opt-in Claude usage polling
 
-Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the statusLine hook at all?", "Does /usage polling log the user out?" and **"How should QuotaBot get Claude Usage after polling signed out the CLI?"** (which supersedes the earlier "on by default").
+Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the statusLine hook at all?", "Does /usage polling log the user out?" and **"How should UsageCounter get Claude Usage after polling signed out the CLI?"** (which supersedes the earlier "on by default").
 
 - **Connected**: Claude Code is Connected when the global state file (`.claude.json`, honouring `claudeConfigDir` and `CLAUDE_CONFIG_DIR`) has `oauthAccount`. The CLI does not need to be present.
 - **Default source (B)**: read `cachedUsageUtilization` from `.claude.json` and use it at any age, as long as its `accountUuid` matches. Re-read the file when it changes (watcher, debounced 2 s) and every 5 minutes as a fallback, always off the UI thread. No process is ever spawned.
@@ -104,7 +104,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
   - **Each poll** runs every `settings.advanced.claudePollMinutes` (default 15, minimum 5) through `ClaudeUsagePoller`:
     1. Read the cache. If `fetchedAtMs` is within the interval, use it.
     2. **Pre-check (b)**: run `claude auth status`, which is local (no network traffic was observed). If `loggedIn` is false, or the check gives no answer (Unknown), don't spawn. For false, show the "CLI isn't signed in" notice.
-       - While in either state, watch the CLI's credentials file and `.claude.json` for changes. QuotaBot only watches them and never reads the credentials file. A change is debounced 2 s, and there is also a 60 s fallback. Either one triggers another `auth status` check through `SpawnGate`. A check that answers differently from the state the wait started in (for example Unknown → SignedOut) ends the wait and runs a normal poll, so the pre-check rules — including the leftover-marker auto-disable — apply.
+       - While in either state, watch the CLI's credentials file and `.claude.json` for changes. UsageCounter only watches them and never reads the credentials file. A change is debounced 2 s, and there is also a 60 s fallback. Either one triggers another `auth status` check through `SpawnGate`. A check that answers differently from the state the wait started in (for example Unknown → SignedOut) ends the wait and runs a normal poll, so the pre-check rules — including the leftover-marker auto-disable — apply.
        - Once the check says signed in, clear the notice and poll immediately. The next poll comes a full interval after that one (r5).
     3. Run `claude -p "/usage" --output-format json --no-session-persistence` in `claude-probe-cwd`, with a 20 s timeout and the host-session variables stripped. The CLI applies its own proxy settings from `~/.claude/settings.json`.
     4. Re-read the cache. A refreshed cache is the Snapshot. The `/usage` text is only a fallback.
@@ -122,7 +122,7 @@ Sources: "How does a Desktop-only Claude user get Usage?", "Does v1 need the sta
 - **Windows shown**: `five_hour`, `seven_day`, `seven_day_sonnet` and `seven_day_opus` when present. The last two are per-model and appear in Card only.
 - **Logging**: every cache read and every poll logs its decision, outcome, duration and `loggedIn`, plus each auth pre-check and post-check result.
 
-### 3.3 Tracking rules (exists in `src/QuotaBot.Core/Tracking`)
+### 3.3 Tracking rules (exists in `src/UsageCounter.Core/Tracking`)
 
 - **Reset**: a Window whose `resetsAt` is in the past displays **0%** with the label "reset". The next Snapshot replaces it ("Should old Snapshots be marked Stale after all?").
 - **No greying by age**:
@@ -202,8 +202,8 @@ Sources: "What should the Robot look like, and what's the art brief?" and `docs/
 
 - On `AlertCrossed` (default threshold 90%; the tray offers 70, 80, 90 or 95): show a toast if `alerts.toast` is on, and play the Robot `alert` animation if the Robot View is showing.
 - On `Reset`: show a toast only if `alerts.resetToast` is on (off by default). Play `celebrate` if the Robot is showing.
-- Toasts use Velopack's AUMID, `velopack.QuotaBot`. Never set a custom AUMID.
-- Use plain `Windows.UI.Notifications`. The App targets `net10.0-windows10.0.19041.0`, calls `SetCurrentProcessExplicitAppUserModelID("velopack.QuotaBot")` at startup, never reads `ToastNotifier.Setting` (it throws until the shell indexes a new shortcut), and treats toast failures as logged and non-fatal. A dev build run without an install may fail its first toast (M0 finding, `docs/spikes/m0.md`).
+- Toasts use Velopack's AUMID, `velopack.UsageCounter`. Never set a custom AUMID.
+- Use plain `Windows.UI.Notifications`. The App targets `net10.0-windows10.0.19041.0`, calls `SetCurrentProcessExplicitAppUserModelID("velopack.UsageCounter")` at startup, never reads `ToastNotifier.Setting` (it throws until the shell indexes a new shortcut), and treats toast failures as logged and non-fatal. A dev build run without an install may fail its first toast (M0 finding, `docs/spikes/m0.md`).
 
 ### 4.5 Tray menu
 
@@ -230,7 +230,7 @@ Settings persistence, file-only options and migration follow `docs/settings.md`.
 
 Source: "Can a Velopack-installed WPF app do toasts, start-with-Windows and auto-update?" and "Is shipping v1 unsigned still acceptable?"
 
-- **Install**: Velopack, per-user (`%LOCALAPPDATA%\QuotaBot`), no admin. Pack with `--shortcuts StartMenuRoot,Startup`, so Start with Windows is on by default.
+- **Install**: Velopack, per-user (`%LOCALAPPDATA%\UsageCounter`), no admin. Pack with `--shortcuts StartMenuRoot,Startup`, so Start with Windows is on by default.
   - The tray toggle deletes or recreates the Startup shortcut.
   - The state is the shortcut existing and not being disabled in Task Manager (StartupApproved), as `docs/settings.md` describes.
 - **Updates**: the GitHub Releases source on the public repo.
@@ -238,7 +238,7 @@ Source: "Can a Velopack-installed WPF app do toasts, start-with-Windows and auto
   - "Check for updates" runs a check on demand.
   - Updates download in the background and apply on the next restart, or immediately from a "Restart to update" tray item when one is ready.
   - Releases must be **published**; draft releases are invisible to the updater.
-- **Uninstall**: Velopack removes `%LOCALAPPDATA%\QuotaBot`. With no statusLine hook in v1, QuotaBot needs no uninstall hook.
+- **Uninstall**: Velopack removes `%LOCALAPPDATA%\UsageCounter`. With no statusLine hook in v1, UsageCounter needs no uninstall hook.
 - **Unsigned**: the README explains the SmartScreen "More info → Run anyway" step and that Windows 11 Smart App Control blocks unsigned apps.
 - **CI**: a GitHub Actions workflow builds, tests, packs and publishes releases. This is also a prerequisite for SignPath later.
 
@@ -256,7 +256,7 @@ Each milestone ends green: it builds, its tests pass, and its acceptance checks 
 
 **M1 — Core**
 - Codex source (§3.1), Tracking (§3.3), settings model.
-- Move the Claude self-test into `tests/QuotaBot.Core.Tests`.
+- Move the Claude self-test into `tests/UsageCounter.Core.Tests`.
 - Test with fixture rollouts:
   - slot swaps (7-day in `primary`);
   - `limit_id` filtering;
